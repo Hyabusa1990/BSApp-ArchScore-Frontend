@@ -3,6 +3,7 @@
 	import { APIError } from '$lib/api/client';
 	import { adjustSetScore, SET_ARROWS, setScoreOf } from '$lib/set-score';
 	import { normalizeShots } from '$lib/shots';
+	import { teamLockDecision } from '$lib/team-lock';
 	import QrScanModal from '$lib/components/QrScanModal.svelte';
 	import ConnectivityBanner from '$lib/components/ConnectivityBanner.svelte';
 	import { connectivity } from '$lib/stores/connectivity.svelte';
@@ -15,6 +16,10 @@
 	 * `shots`-String verteilt (Fawkes kennt keine Summe) und erst beim Bestätigen gesendet
 	 * (`PUT .../shots`, danach `.../shots/confirm`). Kein Live-Sync zum Spotter-Tablet, wer
 	 * zuerst bestätigt, gewinnt.
+	 *
+	 * Pin (#53): Der QR hängt an der Scheibe; die Seite merkt sich (nur im Speicher) die
+	 * Mannschaft des ersten Ladens und sperrt sich bei Teamwechsel auf der Scheibe oder nach
+	 * Matchende — dann gibt es nur noch „Nächste Scheibe scannen".
 	 */
 
 	// Wie auf der Spotter-Seite: 409 ROUND_NOT_STARTED oder 404 = noch keine Freigabe.
@@ -30,11 +35,13 @@
 	const token = $derived(data.fixtureUniqueId);
 	const targetNo = $derived(data.targetNo);
 
-	type ViewState = 'LOADING' | 'ERROR' | 'WAITING' | 'READY' | 'EXPIRED';
+	type ViewState = 'LOADING' | 'ERROR' | 'WAITING' | 'READY' | 'EXPIRED' | 'LOCKED';
 
 	let view = $state<ViewState>('LOADING');
 	let matchData = $state<BinocularMatch | null>(null);
 	let actionError = $state<string | null>(null);
+	let pinnedTeam = $state<string | null>(null);
+	let lockReason = $state<'MATCH_COMPLETE' | 'TEAM_CHANGED' | null>(null);
 	let saving = $state(false);
 	// Scheibenwechsel: neuen Team-QR scannen (oben mittig, auch bei abgelaufenem Link nutzbar).
 	let qrModalOpen = $state(false);
@@ -71,6 +78,32 @@
 		}
 	}
 
+	function lock(reason: 'MATCH_COMPLETE' | 'TEAM_CHANGED') {
+		edited = null;
+		editBase = null;
+		matchData = null;
+		lockReason = reason;
+		view = 'LOCKED';
+	}
+
+	// Übernimmt eine Serverantwort nur, wenn sie zur gepinnten Mannschaft gehört. Gibt `false`
+	// zurück, wenn die Seite dabei gesperrt wurde (Daten einer fremden Mannschaft werden nie
+	// übernommen).
+	function accept(md: BinocularMatch): boolean {
+		const decision = teamLockDecision(pinnedTeam, md.teamName, md.matchComplete === true);
+		if (decision === 'TEAM_CHANGED') {
+			lock('TEAM_CHANGED');
+			return false;
+		}
+		if (pinnedTeam === null) pinnedTeam = md.teamName;
+		if (decision === 'MATCH_COMPLETE') {
+			lock('MATCH_COMPLETE');
+			return false;
+		}
+		applyServerState(md);
+		return true;
+	}
+
 	function change(delta: 1 | -1) {
 		if (!editable || !matchData) return;
 		const next = adjustSetScore(currentShots, delta);
@@ -86,23 +119,24 @@
 		actionError = null;
 		try {
 			if (edited !== null && edited !== serverShots) {
-				applyServerState(await binocularApi.putShots(token, targetNo, edited));
+				if (!accept(await binocularApi.putShots(token, targetNo, edited))) return;
 			}
 			edited = null;
 			editBase = null;
-			applyServerState(await binocularApi.postBestaetigeSatz(token, targetNo));
+			accept(await binocularApi.postBestaetigeSatz(token, targetNo));
 		} catch (err) {
 			// Mitten in der Sequenz kann der Stand abweichen (z. B. Spotter war schneller) —
 			// Serverstand neu laden statt zu raten, die Sperre ergibt sich dann aus isConfirmed.
 			try {
 				edited = null;
 				editBase = null;
-				applyServerState(await binocularApi.getScheibe(token, targetNo));
+				accept(await binocularApi.getScheibe(token, targetNo));
 			} catch {
 				/* Fehleranzeige unten reicht */
 			}
 			const detail = err instanceof APIError ? (err.data as { detail?: string })?.detail : null;
-			actionError = matchData?.isConfirmed ? null : (detail ?? $_('team.confirm_error'));
+			actionError =
+				view === 'LOCKED' || matchData?.isConfirmed ? null : (detail ?? $_('team.confirm_error'));
 		} finally {
 			saving = false;
 		}
@@ -122,12 +156,13 @@
 
 	$effect(() => {
 		let active = true;
+		pinnedTeam = null;
+		lockReason = null;
 		(async () => {
 			try {
 				const md = await binocularApi.getScheibe(token, targetNo);
 				if (!active) return;
-				applyServerState(md);
-				view = 'READY';
+				if (accept(md)) view = 'READY';
 			} catch (err) {
 				if (active) handleLoadError(err);
 			}
@@ -145,13 +180,12 @@
 			try {
 				const md = await binocularApi.getScheibe(token, targetNo);
 				connectivity.reportSuccess();
-				if (saving) return;
-				if (view === 'WAITING' || matchData?.teamName !== md.teamName) {
+				if (saving || view === 'LOCKED') return;
+				if (view === 'WAITING') {
 					edited = null;
 					editBase = null;
 				}
-				applyServerState(md);
-				view = 'READY';
+				if (accept(md)) view = 'READY';
 			} catch (err) {
 				if (isWaiting(err)) {
 					connectivity.reportSuccess();
@@ -195,6 +229,35 @@
 				{$_('binocular.expired_rescan_btn')}
 			</button>
 		</Alert>
+	</div>
+{:else if view === 'LOCKED'}
+	<div class="d-flex flex-column align-items-center justify-content-center min-vh-100 p-3">
+		<span class="small text-muted mb-1"
+			>{$_('team.lane_label', { values: { lane: targetNo } })}</span
+		>
+		{#if lockReason === 'MATCH_COMPLETE' && pinnedTeam}
+			<div class="fw-bold mb-3 text-truncate">{pinnedTeam}</div>
+		{/if}
+		<Alert color="info" class="text-center py-4 w-100 mb-0">
+			<i class="bi bi-check2-circle fs-1 d-block mb-3"></i>
+			<h5 class="fw-bold mb-2">
+				{$_(
+					lockReason === 'TEAM_CHANGED'
+						? 'team.locked_team_changed_title'
+						: 'team.locked_match_complete_title'
+				)}
+			</h5>
+			<p class="mb-0 small">
+				{$_(
+					lockReason === 'TEAM_CHANGED'
+						? 'team.locked_team_changed_hint'
+						: 'team.locked_match_complete_hint'
+				)}
+			</p>
+		</Alert>
+		<button type="button" class="btn btn-primary btn-lg mt-4" onclick={() => (qrModalOpen = true)}>
+			<i class="bi bi-qr-code-scan me-2"></i>{$_('team.scan_next_btn')}
+		</button>
 	</div>
 {:else if view === 'WAITING'}
 	<div class="d-flex flex-column align-items-center justify-content-center min-vh-100 p-3">
@@ -240,12 +303,7 @@
 				<Alert color="danger" class="py-2 mt-3 mb-0 w-100">{actionError}</Alert>
 			{/if}
 
-			{#if matchComplete}
-				<Alert color="info" class="text-center mt-4 mb-0 w-100 py-3">
-					<i class="bi bi-check2-circle fs-2 d-block mb-2"></i>
-					{$_('team.match_complete')}
-				</Alert>
-			{:else if locked}
+			{#if locked}
 				<Alert color="info" class="text-center mt-4 mb-0 w-100 py-3">
 					<i class="bi bi-check2-circle fs-2 d-block mb-2"></i>
 					{$_('team.confirmed_waiting')}
