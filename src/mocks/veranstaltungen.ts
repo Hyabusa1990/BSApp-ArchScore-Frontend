@@ -573,18 +573,21 @@ export function removeVeranstaltung(user: User, id: number): boolean {
 function ensureDemoMatch(state: State, v: Veranstaltung, teams: MatchPlayChartTeam[]) {
 	const id = String(v.id);
 	if (state.matches.some((m) => m.veranstaltung_id === id)) return;
+	const teamA = teams[0]?.name ?? 'Mannschaft A';
+	const teamB = teams[1]?.name ?? 'Mannschaft B';
 	state.matches.push({
 		id: generateId(state, 'm'),
 		veranstaltung_id: id,
 		nummer: 1,
-		begegnungen: [
-			{
-				scheibe_a: 1,
-				scheibe_b: 2,
-				mannschaft_a: teams[0]?.name ?? 'Mannschaft A',
-				mannschaft_b: teams[1]?.name ?? 'Mannschaft B'
-			}
-		]
+		begegnungen: [{ scheibe_a: 1, scheibe_b: 2, mannschaft_a: teamA, mannschaft_b: teamB }]
+	});
+	// Runde 2 mit vertauschten Scheiben: macht den Teamwechsel auf einer Scheibe (Team-Ansicht
+	// sperrt sich, #53) per Rundenfreigabe im Mock auslösbar.
+	state.matches.push({
+		id: generateId(state, 'm'),
+		veranstaltung_id: id,
+		nummer: 2,
+		begegnungen: [{ scheibe_a: 1, scheibe_b: 2, mannschaft_a: teamB, mannschaft_b: teamA }]
 	});
 	state.currentRoundNo[id] = 0;
 }
