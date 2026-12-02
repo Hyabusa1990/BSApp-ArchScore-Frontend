@@ -206,6 +206,7 @@
 				: $_('bildschirme.mode_match');
 		}
 		if (draft.displayType === 'LeagueTable') return $_('bildschirme.name_league_table');
+		if (draft.displayType === 'Overview') return $_('bildschirme.name_overview');
 		return $_('bildschirme.mode_none');
 	}
 
@@ -790,6 +791,23 @@
 										>
 											<i class="bi bi-table"></i>
 											{$_('bildschirme.mode_league_table')}
+										</label>
+
+										<input
+											type="radio"
+											class="btn-check"
+											name="display-type-{d.id}"
+											id="display-type-{d.id}-overview"
+											autocomplete="off"
+											bind:group={draft.displayType}
+											value="Overview"
+										/>
+										<label
+											class="btn btn-sm btn-outline-primary flex-fill"
+											for="display-type-{d.id}-overview"
+										>
+											<i class="bi bi-grid-3x2-gap-fill"></i>
+											{$_('bildschirme.mode_overview')}
 										</label>
 									</div>
 								</div>

@@ -23,7 +23,9 @@ import { apiClient } from './client';
  * `routes/veranstaltungen/[id]/bildschirme/+page.svelte`.
  */
 
-export type DisplayType = 'None' | 'Match' | 'LeagueTable';
+/** `Overview` (Spec-Sync 2026-12-02): alle Matches der Runde auf einem Bildschirm; die
+ * Auswahl in der UI folgt mit Issue #58. */
+export type DisplayType = 'None' | 'Match' | 'LeagueTable' | 'Overview';
 
 /** `Fawkes.Api.Controllers.DeviceManagementController.DisplayTheme`. */
 export type DisplayTheme = 'Light' | 'Dark';

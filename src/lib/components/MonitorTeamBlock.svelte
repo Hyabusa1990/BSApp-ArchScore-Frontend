@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { deriveMonitorStatus, type DisplaySeite } from '$lib/api/display';
+	import { athleteLabel, deriveMonitorStatus, type DisplaySeite } from '$lib/api/display';
 	import { decodeShot } from '$lib/api/binocular';
+	import { uncertainIndexes } from '$lib/shots';
 	import { _ } from 'svelte-i18n';
 	import { onMount } from 'svelte';
 
@@ -11,7 +12,8 @@
 		satzpunkteZurueck = false,
 		satzpunkteUnentschieden = false,
 		gegnerSetScores = null,
-		verbleibendeSaetze = 0
+		verbleibendeSaetze = 0,
+		compact = false
 	} = $props<{
 		seite: DisplaySeite;
 		rechtsOrientiert?: boolean;
@@ -24,6 +26,8 @@
 		/** Anzahl noch möglicher weiterer Sätze (0 wenn das Match entschieden ist) — wird in
 		 * ZWISCHEN_SAETZEN als graue Platzhalter hinter den Satz-Kästchen gezeigt. */
 		verbleibendeSaetze?: number;
+		/** Kleine Typografie für das Übersichts-Display (mehrere Matches untereinander). */
+		compact?: boolean;
 	}>();
 
 	const status = $derived(deriveMonitorStatus(seite));
@@ -53,17 +57,23 @@
 		return 'punkte-gleich';
 	}
 
-	type AnzeigeWert = { label: string; colorClass: string };
+	/** `unsicher`: der Spotter hat den Pfeil als unsicher markiert (blauer Ring). */
+	type AnzeigeWert = { label: string; colorClass: string; unsicher?: boolean };
 
 	// Pfeilwerte des laufenden Satzes, aus dem shots-String geparst (gleiche Dekodierung wie
 	// beim Spotter, siehe #9) — wächst von links nach rechts mit jedem Treffer, keine
 	// Platzhalter für noch nicht geschossene Pfeile (bewusst reduziert für die
 	// Zuschauer-Anzeige aus der Distanz).
+	const unsichereIndizes = $derived(new Set(uncertainIndexes(seite.certainty)));
 	const shotsWerte = $derived<AnzeigeWert[]>(
 		status === 'SATZ_LAEUFT' && seite.shots
-			? seite.shots.split('').map((zeichen: string) => {
+			? seite.shots.split('').map((zeichen: string, i: number) => {
 					const ringzahl = decodeShot(zeichen);
-					return { label: ringLabel(ringzahl), colorClass: ringColorClass(ringzahl) };
+					return {
+						label: ringLabel(ringzahl),
+						colorClass: ringColorClass(ringzahl),
+						unsicher: unsichereIndizes.has(i)
+					};
 				})
 			: []
 	);
@@ -115,7 +125,8 @@
 	// die setScores-Boxen in ZWISCHEN_SAETZEN — dieselbe Größenberechnung, andere Werte.
 	let arrowsWidth = $state(0);
 	let arrowsHeight = $state(0);
-	const ARROW_GAP_PX = 8;
+	// Platz für den Ring unsicherer Pfeile (Ring + Abstand = 6 px je Seite, zwei Nachbarn = 12 px).
+	const ARROW_GAP_PX = 14;
 	const arrowSizePx = $derived.by(() => {
 		const n = boxWerte.length + leereSlots;
 		if (n === 0 || arrowsWidth <= 0 || arrowsHeight <= 0) return 0;
@@ -186,7 +197,7 @@
 	}
 </script>
 
-<div class="monitor-block">
+<div class="monitor-block" class:compact>
 	<div class="monitor-header {rechtsOrientiert ? 'monitor-header-rechts' : ''}">
 		<span class="monitor-badge">{seite.targetNo ?? '–'}</span>
 		<span class="monitor-team-name">{seite.teamName ?? $_('display.no_team')}</span>
@@ -197,7 +208,8 @@
 		     gleiche Geometrie wie der Namens-Chip, damit nichts springt, wenn Namen eintreffen. -->
 		<div class="monitor-schuetzen-grid">
 			{#each [0, 1, 2] as i (i)}
-				{@const name = seite.shooters?.[i]}
+				{@const athlete = seite.athletes?.[i]}
+				{@const name = athlete ? athleteLabel(athlete) : ''}
 				{#if name}
 					<div class="monitor-schuetze-chip">{name}</div>
 				{:else}
@@ -213,7 +225,7 @@
 				     animation-delay überschreiben. -->
 				{#each boxWerte as wert, i (`${satzKey}-${i}`)}
 					<div
-						class="monitor-arrow {wert.colorClass}"
+						class="monitor-arrow {wert.colorClass} {wert.unsicher ? 'monitor-arrow-unsicher' : ''}"
 						style:width="{arrowSizePx}px"
 						style:height="{arrowSizePx}px"
 						style:font-size="{arrowSizePx * 0.5}px"
@@ -348,7 +360,7 @@
 		flex: 1;
 		display: flex;
 		align-items: center;
-		gap: 8px; /* muss zu ARROW_GAP_PX im Script passen (Platzberechnung) */
+		gap: 14px; /* muss zu ARROW_GAP_PX im Script passen (Platzberechnung) */
 		/* NIE umbrechen — bis zu 6 Pfeile pro Satz müssen immer in eine Zeile passen, auch
 		   bei 720p/FullHD. Die Größe pro Pfeil wird deshalb in JS aus der gemessenen Breite
 		   berechnet statt über CSS zu schrumpfen (siehe arrowSizePx im Script). */
@@ -412,6 +424,61 @@
 	.punkte-gleich {
 		background: var(--monitor-compare-equal-bg);
 		color: var(--monitor-compare-equal-fg);
+	}
+
+	/* Vom Spotter als unsicher markierter Pfeil: blauer Ring mit Abstand (outline-offset), damit
+	   er auch auf den blauen 5-6er-Feldern und in beiden Themes erkennbar bleibt. Ring +
+	   Abstand müssen in den Pfeilabstand (ARROW_GAP_PX) passen. */
+	.monitor-arrow-unsicher {
+		outline: 4px solid #2f8cff;
+		outline-offset: 2px;
+	}
+
+	/* Übersichts-Display: alle Matches müssen auf EINEN Bildschirm. Die Größen richten sich
+	   deshalb nach `--blk` — der Höhe, die ein Teamblock tatsächlich bekommt (gemessen und von
+	   DisplayOverview gesetzt: Containerhöhe / Anzahl Blöcke). So passt jede Matchzahl, ohne
+	   Überlauf; die Pfeilgröße folgt wie im Match-Display der gemessenen Zeilenhöhe. */
+	.monitor-block.compact {
+		--b: var(--blk, 4rem);
+		padding: calc(var(--b) * 0.04) clamp(0.5rem, 1vw, 1rem);
+		gap: calc(var(--b) * 0.05);
+		overflow: hidden;
+	}
+	.compact .monitor-header {
+		gap: calc(var(--b) * 0.12);
+	}
+	.compact .monitor-badge {
+		width: calc(var(--b) * 0.34);
+		height: calc(var(--b) * 0.34);
+		font-size: calc(var(--b) * 0.22);
+		border-radius: calc(var(--b) * 0.05);
+	}
+	.compact .monitor-team-name {
+		font-size: calc(var(--b) * 0.3);
+		line-height: 1.1;
+	}
+	.compact .monitor-schuetzen-grid {
+		gap: calc(var(--b) * 0.1);
+	}
+	.compact .monitor-schuetze-chip {
+		font-size: calc(var(--b) * 0.28);
+		padding: 0 calc(var(--b) * 0.12);
+		border-radius: calc(var(--b) * 0.08);
+	}
+	.compact .monitor-box {
+		min-width: calc(var(--b) * 1.1);
+		font-size: calc(var(--b) * 0.55);
+		padding: 0 calc(var(--b) * 0.1);
+		border-radius: calc(var(--b) * 0.07);
+	}
+	.compact .monitor-boxes {
+		gap: calc(var(--b) * 0.1);
+	}
+	.compact .monitor-satz-row {
+		gap: calc(var(--b) * 0.2);
+	}
+	.compact .monitor-arrow {
+		border-radius: calc(var(--b) * 0.06);
 	}
 
 	.monitor-arrow-leer {

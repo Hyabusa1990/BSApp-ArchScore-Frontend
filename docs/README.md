@@ -33,6 +33,14 @@ C#-Backend „Fawkes".
   unbestätigte E-Mail; 201/204 als Erfolgscodes; neue Validierungen (`INVALID_ROUND_NO`,
   `INVALID_MATCH_NO`, `MATCH_NO_REQUIRED`, `INVALID_SCORE`, `USER_NOT_FOUND`).
 
+- **Stand 2026-12-02:** Test-Instanz (`https://spotter-test.bsapp.de/api/swagger/v1/swagger.json`),
+  per Prettier ins Repo-Format gebracht; Spec-Commit auf `main` unbekannt. Rein additiv ggü.
+  2026-10-27: `PUT /fixtures/{id}/rounds/{n}/targets/{t}/athletes` (Schützenmeldung, bis zu 3,
+  kommt im Betrieb aus einer externen App), `AthleteData`, `athletes` in `TargetInformation` und
+  `TargetDisplayData`; `certainty` (ein Zeichen pro Pfeil, `*` = unsicher) in `SubmitShotsRequest`,
+  `GetSpotterTargetInfo` und `TargetDisplayData`; `DisplayType.Overview` +
+  `DisplayDataResponse.matches[]` (`MatchDisplayDataResponse`).
+
 Das frühere `ArchScore-SpecsAndDocu`-Submodule (separates Repo mit `openapi.yaml`) ist entfernt —
 diese Datei existiert im Backend-Repo nicht mehr, `Fawkes-OpenApi.json` ist die einzige verbleibende
 Spec-Quelle.
@@ -46,3 +54,18 @@ curl -sL https://raw.githubusercontent.com/Hyabusa1990/BSApp-ArchScore-Backend/m
 
 Es gibt keine Automatik (kein Submodule-Pinning mehr) — die Datei kann also vom tatsächlichen Stand
 des Backend-Repos abweichen, wenn sie nicht manuell nachgezogen wird.
+
+## Integrationstests gegen das Original-Backend
+
+`npm run test:integration` fährt die API-Module des Frontends gegen ein echtes Fawkes (lokal per
+`docker/fawkes-local.compose.yaml`, siehe CLAUDE.md). Stand 2026-12-02 (Image `latest`, Spec identisch
+mit `Fawkes-OpenApi.json`): alle Tests grün, u. a.
+
+- `certainty` übersteht Anhängen/Markieren/Undo/Lesen; `putShots` mit `certainty` in einem Schritt
+- `athletes` (per `PUT …/athletes` gesetzt) kommen in Runden-Ansicht und Display an
+- `Overview` liefert `matches[]` (4 Matches × 2 Scheiben) **und** `leagueTablePositions` (8 Einträge)
+
+Auffälligkeiten (Backend, nicht in der Spec): `POST /Auth/register/{token}` verlangt den Query-Parameter
+`email` (sonst 400 `INVALID_REQUEST`, „Email is required“) und liefert für Tokens mit `/` 400
+`VERIFICATION_FAILED` bzw. 404 (Token steht im Pfad). `authApi.verifyRegistration` sendet bisher keine
+E-Mail — die Registrierungsbestätigung der Oberfläche hängt daran.

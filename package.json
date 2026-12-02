@@ -13,6 +13,7 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"test": "tsx --test --tsconfig scripts/tsconfig.test-api.json \"src/**/*.test.ts\"",
+		"test:integration": "tsx --test --tsconfig scripts/tsconfig.test-api.json \"src/**/*.integration.ts\"",
 		"test-api": "tsx --tsconfig scripts/tsconfig.test-api.json scripts/test-api-server.ts"
 	},
 	"devDependencies": {

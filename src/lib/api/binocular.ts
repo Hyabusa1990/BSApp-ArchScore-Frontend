@@ -1,4 +1,4 @@
-import { normalizeShots, normalizeShotsOrNull } from '$lib/shots';
+import { normalizeCertainty, normalizeShots, normalizeShotsOrNull } from '$lib/shots';
 import { apiClient } from './client';
 
 /**
@@ -34,6 +34,9 @@ export interface BinocularMatch {
 	 * Stringende, kein Platzhalter.
 	 */
 	shots: string | null;
+	/** Spec-Sync 2026-12-02: ein Zeichen pro Pfeil in `shots`, `*` = unsicher, Leerzeichen =
+	 * sicher. Nach `clean` immer so lang wie `shots`. */
+	certainty?: string;
 	/** Ob der aktuelle Satz vom Spotter final bestätigt wurde (danach keine Änderung mehr) —
 	 * bleibt auch `true`, wenn das Match auf dieser Scheibe komplett entschieden ist (kein
 	 * weiterer Satz kommt mehr), siehe `mocks/binoculars.ts`. */
@@ -67,14 +70,30 @@ function spotterPath(token: string, scheibennummer: number): string {
 // jede Antwort wird hier bereinigt, damit weder der nächste Pfeil hinter die Füllzeichen
 // angehängt noch ein Leerzeichen als Miss ("M") angezeigt wird.
 function clean(match: BinocularMatch): BinocularMatch {
-	return { ...match, shots: normalizeShotsOrNull(match.shots) };
+	const shots = normalizeShotsOrNull(match.shots);
+	return { ...match, shots, certainty: normalizeCertainty(match.certainty, shots) };
 }
 
-async function currentShots(token: string, scheibennummer: number): Promise<string> {
-	const info = await apiClient.get<Pick<BinocularMatch, 'shots'>>(
+// Aktueller Stand für die "GET, ändern, PUT"-Aufrufe unten: `shots` ohne Füllzeichen und
+// `certainty` genau so lang wie `shots` (fehlende Zeichen = sicher).
+async function currentState(
+	token: string,
+	scheibennummer: number
+): Promise<{ shots: string; certainty: string }> {
+	const info = await apiClient.get<Pick<BinocularMatch, 'shots' | 'certainty'>>(
 		`${spotterPath(token, scheibennummer)}/info`
 	);
-	return normalizeShots(info.shots);
+	const shots = normalizeShots(info.shots);
+	return { shots, certainty: normalizeCertainty(info.certainty, shots) };
+}
+
+// PUT überschreibt `shots` und `certainty` zusammen: ohne `certainty` im Body gälte alles als
+// sicher — daher wird sie bei jedem Schreibzugriff mitgesendet.
+function putState(token: string, scheibennummer: number, shots: string, certainty: string) {
+	return apiClient.put<BinocularMatch>(`${spotterPath(token, scheibennummer)}/shots`, {
+		shots,
+		certainty: certainty.trimEnd()
+	});
 }
 
 export const binocularApi = {
@@ -83,29 +102,47 @@ export const binocularApi = {
 
 	// PUT überschreibt bei jedem Aufruf den kompletten shots-String des aktuellen Satzes
 	// (kein Einzelpfeil-Endpunkt) — daher hier erst den aktuellen Stand per GET holen, das
-	// neue Zeichen anhängen und den vollen String senden.
+	// neue Zeichen anhängen und den vollen String senden. Ein neuer Pfeil gilt als sicher.
 	postPfeil: async (token: string, scheibennummer: number, ringzahl: number) => {
-		const shots = (await currentShots(token, scheibennummer)) + encodeShot(ringzahl);
+		const cur = await currentState(token, scheibennummer);
 		return clean(
-			await apiClient.put<BinocularMatch>(`${spotterPath(token, scheibennummer)}/shots`, { shots })
+			await putState(token, scheibennummer, cur.shots + encodeShot(ringzahl), cur.certainty + ' ')
 		);
 	},
 
-	// Kein serverseitiger Undo-Call mehr: letztes Zeichen vom aktuellen shots-String
-	// entfernen, verkürzten String per PUT senden.
+	// Kein serverseitiger Undo-Call mehr: letztes Zeichen von shots und certainty entfernen,
+	// verkürzten Stand per PUT senden.
 	postUndo: async (token: string, scheibennummer: number) => {
-		const shots = (await currentShots(token, scheibennummer)).slice(0, -1);
+		const cur = await currentState(token, scheibennummer);
 		return clean(
-			await apiClient.put<BinocularMatch>(`${spotterPath(token, scheibennummer)}/shots`, { shots })
+			await putState(token, scheibennummer, cur.shots.slice(0, -1), cur.certainty.slice(0, -1))
+		);
+	},
+
+	// Schaltet einen erfassten Pfeil (0-basierter Index) zwischen sicher und unsicher um
+	// (`*`/Leerzeichen an dieser Position von `certainty`). Ein nicht erfasster Index ändert
+	// nichts (aktueller Stand zurück).
+	toggleUnsicher: async (token: string, scheibennummer: number, index: number) => {
+		const cur = await currentState(token, scheibennummer);
+		if (index < 0 || index >= cur.shots.length) {
+			return binocularApi.getScheibe(token, scheibennummer);
+		}
+		const flipped = cur.certainty[index] === '*' ? ' ' : '*';
+		return clean(
+			await putState(
+				token,
+				scheibennummer,
+				cur.shots,
+				cur.certainty.slice(0, index) + flipped + cur.certainty.slice(index + 1)
+			)
 		);
 	},
 
 	// Setzt den kompletten shots-String des aktuellen Satzes in einem Rutsch (Team-Ansicht:
-	// Summenkorrektur durch die Schützen, siehe `$lib/set-score.ts`).
-	putShots: async (token: string, scheibennummer: number, shots: string) =>
-		clean(
-			await apiClient.put<BinocularMatch>(`${spotterPath(token, scheibennummer)}/shots`, { shots })
-		),
+	// Summenkorrektur durch die Schützen, siehe `$lib/set-score.ts`; Pfeilkorrektur im Spotter).
+	// Ohne `certainty` gilt alles als sicher.
+	putShots: async (token: string, scheibennummer: number, shots: string, certainty = '') =>
+		clean(await putState(token, scheibennummer, shots, certainty)),
 
 	postBestaetigeSatz: async (token: string, scheibennummer: number) =>
 		clean(

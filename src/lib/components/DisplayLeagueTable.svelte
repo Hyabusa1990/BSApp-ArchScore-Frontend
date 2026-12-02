@@ -5,11 +5,19 @@
 
 	let { eintraege } = $props<{ eintraege: LeagueTablePosition[] }>();
 
-	// Schriftgröße dynamisch aus der gemessenen Container-Höhe berechnen (ResizeObserver),
-	// NICHT über statisches CSS clamp()/vh — Vorbild: liga-Referenzprojekt (beamer-Route).
-	// Damit füllt die Tabelle immer die verfügbare Höhe, egal wie viele Mannschaften.
-	let mainEl = $state<HTMLElement | null>(null);
+	// Schriftgröße dynamisch aus dem gemessenen Platz berechnen (ResizeObserver), NICHT über
+	// statisches CSS clamp()/vh — Vorbild: liga-Referenzprojekt (beamer-Route). Gemessen wird der
+	// Innenbereich (ohne Padding), damit die Tabelle garantiert auf EINEN Bildschirm passt, egal
+	// wie viele Mannschaften und wie schmal die Spalte ist (Übersichts-Display: halbe Breite).
+	let fitEl = $state<HTMLElement | null>(null);
 	let fontSize = $state('1.5rem');
+
+	/** Zeilenhöhe in em: Zeile = line-height 1.4 + 2 × 0.25em Padding + 1px Linie (≈ 0.05em). */
+	const ZEILE_EM = 1.95;
+	/** Kopfzeile: 0.55em Schrift × 1.4 + 2 × 0.3em Padding, plus Linie. */
+	const KOPF_EM = 1.45;
+	/** Mannschaftsnamen sollen in die Breite passen: ≈ 24em Gesamtbreite (Name ≈ 12em bei 50 %). */
+	const BREITE_EM = 24;
 
 	// Server liefert `rank` explizit (Gleichstand = gleicher Platz). Haben alle Mannschaften denselben
 	// Rang (initiale Tabelle), gilt die API-Reihenfolge mit aufsteigenden Plätzen, ohne Trendanzeige.
@@ -18,61 +26,63 @@
 	const hatRang = $derived(tabelle.ranked);
 
 	$effect(() => {
-		if (!mainEl || sortiert.length === 0) return;
+		if (!fitEl || sortiert.length === 0) return;
 		const berechneFontSize = () => {
-			const h = mainEl!.clientHeight;
-			const fs = Math.floor((h / (sortiert.length + 1.5)) * 0.58);
-			fontSize = `${Math.max(14, fs)}px`;
+			const hoehe = fitEl!.clientHeight / (sortiert.length * ZEILE_EM + KOPF_EM);
+			const breite = fitEl!.clientWidth / BREITE_EM;
+			fontSize = `${Math.max(8, Math.floor(Math.min(hoehe, breite)))}px`;
 		};
 		berechneFontSize();
 		const ro = new ResizeObserver(berechneFontSize);
-		ro.observe(mainEl);
+		ro.observe(fitEl);
 		return () => ro.disconnect();
 	});
 </script>
 
-<div class="tabelle-page" bind:this={mainEl}>
-	{#if sortiert.length === 0}
-		<p class="tabelle-status">{$_('display.tabelle_empty')}</p>
-	{:else}
-		<table class="tabelle" style="font-size: {fontSize}">
-			<thead>
-				<tr>
-					<th class="col-pos">{$_('display.tabelle_pos')}</th>
-					<th class="col-trend"></th>
-					<th class="col-mannschaft">{$_('display.tabelle_mannschaft')}</th>
-					<th class="col-sp">{$_('display.tabelle_sp')}</th>
-					<th class="col-mp">{$_('display.tabelle_mp')}</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each sortiert as eintrag, i (eintrag.teamName)}
-					{@const spNetto = eintrag.setPointsWon - eintrag.setPointsLost}
-					<tr class:even={i % 2 === 1}>
-						<td class="col-pos">{eintrag.position}</td>
-						<td class="col-trend">
-							<!-- rankDifference = aktueller Rang − Rang zu Tabellenbeginn (Fawkes
-							     StandardLeagueRuleSet): negativ = nach oben gerutscht = verbessert. -->
-							{#if !hatRang}
-								<span class="trend trend-same"></span>
-							{:else if eintrag.rankDifference < 0}
-								<span class="trend trend-up">▲ {-eintrag.rankDifference}</span>
-							{:else if eintrag.rankDifference > 0}
-								<span class="trend trend-down">▼ {eintrag.rankDifference}</span>
-							{:else}
-								<span class="trend trend-same">–</span>
-							{/if}
-						</td>
-						<td class="col-mannschaft">{eintrag.teamName}</td>
-						<td class="col-sp" class:positive={spNetto >= 0} class:negative={spNetto < 0}>
-							{spNetto >= 0 ? '+' : ''}{spNetto}
-						</td>
-						<td class="col-mp">{eintrag.matchPointsWon}</td>
+<div class="tabelle-page">
+	<div class="tabelle-fit" bind:this={fitEl}>
+		{#if sortiert.length === 0}
+			<p class="tabelle-status">{$_('display.tabelle_empty')}</p>
+		{:else}
+			<table class="tabelle" style="font-size: {fontSize}">
+				<thead>
+					<tr>
+						<th class="col-pos">{$_('display.tabelle_pos')}</th>
+						<th class="col-trend"></th>
+						<th class="col-mannschaft">{$_('display.tabelle_mannschaft')}</th>
+						<th class="col-sp">{$_('display.tabelle_sp')}</th>
+						<th class="col-mp">{$_('display.tabelle_mp')}</th>
 					</tr>
-				{/each}
-			</tbody>
-		</table>
-	{/if}
+				</thead>
+				<tbody>
+					{#each sortiert as eintrag, i (eintrag.teamName)}
+						{@const spNetto = eintrag.setPointsWon - eintrag.setPointsLost}
+						<tr class:even={i % 2 === 1}>
+							<td class="col-pos">{eintrag.position}</td>
+							<td class="col-trend">
+								<!-- rankDifference = aktueller Rang − Rang zu Tabellenbeginn (Fawkes
+							     StandardLeagueRuleSet): negativ = nach oben gerutscht = verbessert. -->
+								{#if !hatRang}
+									<span class="trend trend-same"></span>
+								{:else if eintrag.rankDifference < 0}
+									<span class="trend trend-up">▲ {-eintrag.rankDifference}</span>
+								{:else if eintrag.rankDifference > 0}
+									<span class="trend trend-down">▼ {eintrag.rankDifference}</span>
+								{:else}
+									<span class="trend trend-same">–</span>
+								{/if}
+							</td>
+							<td class="col-mannschaft">{eintrag.teamName}</td>
+							<td class="col-sp" class:positive={spNetto >= 0} class:negative={spNetto < 0}>
+								{spNetto >= 0 ? '+' : ''}{spNetto}
+							</td>
+							<td class="col-mp">{eintrag.matchPointsWon}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+	</div>
 </div>
 
 <style>
@@ -84,6 +94,17 @@
 		justify-content: center;
 		padding: clamp(1rem, 3vh, 3rem) clamp(1rem, 3vw, 3rem);
 		box-sizing: border-box;
+	}
+
+	/* Innenbereich, an dem die Schriftgröße gemessen wird (ohne das Padding der Seite). */
+	.tabelle-fit {
+		flex: 1;
+		min-height: 0;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		overflow: hidden;
 	}
 
 	.tabelle-status {

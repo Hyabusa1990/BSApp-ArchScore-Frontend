@@ -1,5 +1,6 @@
 import { apiClient, APIError } from './client';
 import { binocularApi } from './binocular';
+import type { AthleteData } from './display';
 
 /**
  * "Match" = Terminologie der Verwaltungsoberfläche für das, was im scoring-Referenzprojekt
@@ -55,6 +56,8 @@ export interface RoundTarget {
 	totalSetPoints: number;
 	/** `null`-Einträge = Satz noch nicht bestätigt (Stand 2026-10-05, vorher `number[]`). */
 	setScores: (number | null)[] | null;
+	/** Spec-Sync 2026-12-02: in der externen App gemeldete Schützen, in Meldereihenfolge. */
+	athletes?: AthleteData[] | null;
 }
 
 /** `Fawkes.Api.Controllers.DosController.GetRoundResponse`. */

@@ -3,6 +3,7 @@
 	import {
 		displayApi,
 		type DisplaySeite,
+		type MatchDisplayData,
 		type DisplayTheme,
 		type LeagueTablePosition
 	} from '$lib/api/display';
@@ -13,7 +14,8 @@
 	import DisplayLeagueTable from '$lib/components/DisplayLeagueTable.svelte';
 	import ConnectivityBanner from '$lib/components/ConnectivityBanner.svelte';
 	import { connectivity } from '$lib/stores/connectivity.svelte';
-	import { isMatchBeendet, SIEG_SATZPUNKTE } from '$lib/matchResult';
+	import { deriveMatchView } from '$lib/matchView';
+	import DisplayOverview from '$lib/components/DisplayOverview.svelte';
 	import type { ThemeHint } from './+page';
 
 	let { data } = $props<{ data: { theme: ThemeHint } }>();
@@ -23,13 +25,14 @@
 	const AUTH_RETRY_MS = 30_000;
 	const DEVICE_CODE_KEY = 'display_device_code';
 
-	type ViewState = 'LOADING' | 'PAIRING' | 'IDLE' | 'CONTENT' | 'LEAGUE_TABLE';
+	type ViewState = 'LOADING' | 'PAIRING' | 'IDLE' | 'CONTENT' | 'LEAGUE_TABLE' | 'OVERVIEW';
 
 	let view = $state<ViewState>('LOADING');
 	let pairingCode = $state<string | null>(null);
 	let scheibeA = $state<DisplaySeite | null>(null);
 	let scheibeB = $state<DisplaySeite | null>(null);
 	let leagueTable = $state<LeagueTablePosition[]>([]);
+	let overviewMatches = $state<MatchDisplayData[]>([]);
 	let loadError = $state<string | null>(null);
 
 	// Backend-seitiges Theme (Spec-Sync 2026-09-04, `$lib/api/bildschirme.ts`) ersetzt das
@@ -40,30 +43,13 @@
 	let activeTheme = $state<DisplayTheme>(data.theme === 'light' ? 'Light' : 'Dark');
 	const isLight = $derived(activeTheme === 'Light');
 
-	// Satzpunkte kommen unverändert aus der aufbereiteten Backend-Antwort. Grün/Rot (und das
-	// graue Unentschieden bei 5:5) gibt es erst nach Matchende, vorher bleibt der Kasten neutral
-	// (siehe FACHLICHKEIT.md) — sonst suggeriert die Farbe ein Ergebnis mitten im Match.
-	const matchBeendet = $derived(isMatchBeendet(scheibeA?.setPoints, scheibeB?.setPoints));
-	const aSatzpunkteFuehrt = $derived(matchBeendet && scheibeA!.setPoints! > scheibeB!.setPoints!);
-	const bSatzpunkteFuehrt = $derived(matchBeendet && scheibeB!.setPoints! > scheibeA!.setPoints!);
-	const satzpunkteUnentschieden = $derived(
-		matchBeendet && scheibeA!.setPoints! === scheibeB!.setPoints!
-	);
-
-	// Platzhalter für die noch zu schießenden Sätze (keine eigene Ergebnisberechnung): ein Match
-	// geht über höchstens 5 Sätze, wer 6 Satzpunkte erreicht, hat gewonnen (FACHLICHKEIT.md), pro
-	// Satz gibt es höchstens 2 Satzpunkte. Gezeigt wird der frühestmögliche Abschluss — der
-	// Führende braucht noch aufgerundet (6 − Satzpunkte) / 2 Sätze. Gesamtfelder = gespielt +
-	// verbleibend: 0:0 -> 3, 2:0 -> 3, 2:2 -> 4, 4:2 -> 4, 4:4 -> 5, 5:3 -> 5, 6:0 -> 3. Gespielt =
-	// der weitere der beiden Spotter-Stände, Obergrenze 5 Sätze insgesamt.
-	const MAX_SAETZE = 5;
-	const SATZPUNKTE_PRO_SATZ = 2;
-	const verbleibendeSaetze = $derived.by(() => {
-		const gespielt = Math.max(scheibeA?.setScores?.length ?? 0, scheibeB?.setScores?.length ?? 0);
-		const fuehrend = Math.max(scheibeA?.setPoints ?? 0, scheibeB?.setPoints ?? 0);
-		const bisZumSieg = Math.ceil(Math.max(0, SIEG_SATZPUNKTE - fuehrend) / SATZPUNKTE_PRO_SATZ);
-		return Math.max(0, Math.min(MAX_SAETZE - gespielt, bisZumSieg));
-	});
+	// Auswertung des Matches (Führung erst nach Matchende, Platzhalter-Sätze) — gemeinsame Logik
+	// mit dem Übersichts-Display, siehe `$lib/matchView.ts`.
+	const matchView = $derived(deriveMatchView(scheibeA, scheibeB));
+	const aSatzpunkteFuehrt = $derived(matchView.aFuehrt);
+	const bSatzpunkteFuehrt = $derived(matchView.bFuehrt);
+	const satzpunkteUnentschieden = $derived(matchView.unentschieden);
+	const verbleibendeSaetze = $derived(matchView.verbleibendeSaetze);
 
 	// `.monitor-page` deckt die Fläche zwar sofort themengerecht ab, aber `<body>` bleibt beim
 	// Overscroll-Bounce auf Touch-Geräten sichtbar (iOS Safari o.ä.) — ohne das hier bliebe der
@@ -157,6 +143,11 @@
 					scheibeA = data.targets[0];
 					scheibeB = data.targets[1];
 					view = 'CONTENT';
+				} else if (data.displayType === 'Overview') {
+					overviewMatches = data.matches;
+					// Tabelle rechts, sofern das Backend sie für die Übersicht mitliefert.
+					leagueTable = data.leagueTablePositions ?? [];
+					view = 'OVERVIEW';
 				} else if (data.displayType === 'Table') {
 					leagueTable = data.leagueTablePositions ?? [];
 					view = 'LEAGUE_TABLE';
@@ -223,6 +214,8 @@
 		</div>
 	{:else if view === 'LEAGUE_TABLE'}
 		<DisplayLeagueTable eintraege={leagueTable} />
+	{:else if view === 'OVERVIEW'}
+		<DisplayOverview matches={overviewMatches} {leagueTable} />
 	{:else if view === 'CONTENT' && scheibeA && scheibeB}
 		<div class="monitor-content">
 			<MonitorTeamBlock
@@ -279,6 +272,8 @@
 		--monitor-compare-equal-bg: #ced4da;
 		--monitor-compare-equal-fg: #212529;
 		--monitor-error: #dc3545;
+		--monitor-match-alt: rgba(255, 255, 255, 0.06);
+		--monitor-match-divider: rgba(255, 255, 255, 0.28);
 
 		height: 100dvh;
 		width: 100vw;
@@ -309,6 +304,8 @@
 		--monitor-compare-equal-bg: #b9c0c8;
 		--monitor-compare-equal-fg: #1b1f24;
 		--monitor-error: #b02a37;
+		--monitor-match-alt: rgba(0, 0, 0, 0.055);
+		--monitor-match-divider: rgba(0, 0, 0, 0.3);
 	}
 
 	.monitor-center {
