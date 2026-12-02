@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { binocularApi } from './binocular';
+import { uncertainIndexes } from '../shots';
 import { deriveMonitorStatus, displayApi, type DisplaySeite } from './display';
 
 /**
@@ -162,4 +163,29 @@ test('Toggle ohne erfassten Pfeil ändert nichts', async () => {
 test('putShots sendet certainty mit', async () => {
 	const md = await binocularApi.putShots('guid', 1, '+08', ' * ');
 	assert.equal(md.certainty, ' * ');
+});
+
+test('Anzeige: certainty kommt index-gleich zu shots an und markiert unsichere Pfeile', async () => {
+	const orig = globalThis.fetch;
+	globalThis.fetch = (async () =>
+		new Response(
+			JSON.stringify({
+				displayType: 'Match',
+				displayTheme: 'Light',
+				targets: [
+					{ targetNo: 1, teamName: 'A', shots: '+08   ', certainty: ' *    ', setScores: null },
+					{ targetNo: 2, teamName: 'B', shots: '9     ', setScores: null }
+				],
+				leagueTablePositions: null,
+				deviceCode: null
+			})
+		)) as typeof fetch;
+	const [a, b] = (await displayApi.getData('t')).targets as DisplaySeite[];
+	globalThis.fetch = orig;
+
+	assert.equal(a.shots, '+08');
+	assert.equal(a.certainty, ' * ');
+	assert.deepEqual(uncertainIndexes(a.certainty), [1]);
+	// Fehlendes Feld = alles sicher
+	assert.deepEqual(uncertainIndexes(b.certainty), []);
 });

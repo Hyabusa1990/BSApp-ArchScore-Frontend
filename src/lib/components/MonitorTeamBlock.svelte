@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { deriveMonitorStatus, type DisplaySeite } from '$lib/api/display';
 	import { decodeShot } from '$lib/api/binocular';
+	import { uncertainIndexes } from '$lib/shots';
 	import { _ } from 'svelte-i18n';
 	import { onMount } from 'svelte';
 
@@ -53,17 +54,23 @@
 		return 'punkte-gleich';
 	}
 
-	type AnzeigeWert = { label: string; colorClass: string };
+	/** `unsicher`: der Spotter hat den Pfeil als unsicher markiert (blauer Ring). */
+	type AnzeigeWert = { label: string; colorClass: string; unsicher?: boolean };
 
 	// Pfeilwerte des laufenden Satzes, aus dem shots-String geparst (gleiche Dekodierung wie
 	// beim Spotter, siehe #9) — wächst von links nach rechts mit jedem Treffer, keine
 	// Platzhalter für noch nicht geschossene Pfeile (bewusst reduziert für die
 	// Zuschauer-Anzeige aus der Distanz).
+	const unsichereIndizes = $derived(new Set(uncertainIndexes(seite.certainty)));
 	const shotsWerte = $derived<AnzeigeWert[]>(
 		status === 'SATZ_LAEUFT' && seite.shots
-			? seite.shots.split('').map((zeichen: string) => {
+			? seite.shots.split('').map((zeichen: string, i: number) => {
 					const ringzahl = decodeShot(zeichen);
-					return { label: ringLabel(ringzahl), colorClass: ringColorClass(ringzahl) };
+					return {
+						label: ringLabel(ringzahl),
+						colorClass: ringColorClass(ringzahl),
+						unsicher: unsichereIndizes.has(i)
+					};
 				})
 			: []
 	);
@@ -115,7 +122,8 @@
 	// die setScores-Boxen in ZWISCHEN_SAETZEN — dieselbe Größenberechnung, andere Werte.
 	let arrowsWidth = $state(0);
 	let arrowsHeight = $state(0);
-	const ARROW_GAP_PX = 8;
+	// Platz für den Ring unsicherer Pfeile (Ring + Abstand = 6 px je Seite, zwei Nachbarn = 12 px).
+	const ARROW_GAP_PX = 14;
 	const arrowSizePx = $derived.by(() => {
 		const n = boxWerte.length + leereSlots;
 		if (n === 0 || arrowsWidth <= 0 || arrowsHeight <= 0) return 0;
@@ -213,7 +221,7 @@
 				     animation-delay überschreiben. -->
 				{#each boxWerte as wert, i (`${satzKey}-${i}`)}
 					<div
-						class="monitor-arrow {wert.colorClass}"
+						class="monitor-arrow {wert.colorClass} {wert.unsicher ? 'monitor-arrow-unsicher' : ''}"
 						style:width="{arrowSizePx}px"
 						style:height="{arrowSizePx}px"
 						style:font-size="{arrowSizePx * 0.5}px"
@@ -348,7 +356,7 @@
 		flex: 1;
 		display: flex;
 		align-items: center;
-		gap: 8px; /* muss zu ARROW_GAP_PX im Script passen (Platzberechnung) */
+		gap: 14px; /* muss zu ARROW_GAP_PX im Script passen (Platzberechnung) */
 		/* NIE umbrechen — bis zu 6 Pfeile pro Satz müssen immer in eine Zeile passen, auch
 		   bei 720p/FullHD. Die Größe pro Pfeil wird deshalb in JS aus der gemessenen Breite
 		   berechnet statt über CSS zu schrumpfen (siehe arrowSizePx im Script). */
@@ -412,6 +420,14 @@
 	.punkte-gleich {
 		background: var(--monitor-compare-equal-bg);
 		color: var(--monitor-compare-equal-fg);
+	}
+
+	/* Vom Spotter als unsicher markierter Pfeil: blauer Ring mit Abstand (outline-offset), damit
+	   er auch auf den blauen 5-6er-Feldern und in beiden Themes erkennbar bleibt. Ring +
+	   Abstand müssen in den Pfeilabstand (ARROW_GAP_PX) passen. */
+	.monitor-arrow-unsicher {
+		outline: 4px solid #2f8cff;
+		outline-offset: 2px;
 	}
 
 	.monitor-arrow-leer {
