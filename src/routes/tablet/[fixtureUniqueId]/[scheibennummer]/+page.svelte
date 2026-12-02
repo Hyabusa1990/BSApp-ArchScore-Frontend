@@ -70,7 +70,8 @@
 	const unsichere = $derived(
 		new Set(uncertainIndexes(normalizeCertainty(matchData?.certainty, matchData?.shots)))
 	);
-	const letzterUnsicher = $derived(gefuellteAnzahl > 0 && unsichere.has(gefuellteAnzahl - 1));
+	// Der gerade zur Korrektur gewählte Pfeil ist als unsicher markiert.
+	const gewaehlterUnsicher = $derived(korrekturIndex !== null && unsichere.has(korrekturIndex));
 	const aktivePosition = $derived(Math.min(Math.floor(gefuellteAnzahl / 2), 2));
 	// Alle 6 Pfeile erfasst, aber noch nicht bestätigt -> Bestätigen-Button zeigen.
 	const confirming = $derived(
@@ -315,15 +316,17 @@
 		}
 	}
 
-	// Schaltet den zuletzt erfassten Pfeil zwischen sicher und unsicher um.
+	// Schaltet den gewählten Pfeil zwischen sicher und unsicher um.
 	async function toggleUnsicher() {
-		if (sending || locked || gefuellteAnzahl === 0) return;
+		if (sending || locked || korrekturIndex === null) return;
+		const index = korrekturIndex;
 		sending = true;
 		actionError = null;
 		try {
-			const md = await binocularApi.toggleLetzterPfeilUnsicher(token, scheibennummer);
+			const md = await binocularApi.toggleUnsicher(token, scheibennummer, index);
 			matchData = md;
 			arrows = arrowsFromShots(md.shots);
+			korrekturIndex = null;
 		} catch (err) {
 			const detail = err instanceof APIError ? (err.data as { detail?: string })?.detail : null;
 			actionError = detail ?? $_('binocular.unsicher_error');
@@ -489,6 +492,19 @@
 					>
 						{$_('binocular.korrektur_cancel')}
 					</button>
+					<button
+						type="button"
+						class="btn w-100 mt-2 unsicher-btn {gewaehlterUnsicher
+							? 'btn-primary'
+							: 'btn-outline-primary'}"
+						disabled={sending}
+						aria-pressed={gewaehlterUnsicher}
+						onclick={toggleUnsicher}
+					>
+						{gewaehlterUnsicher
+							? $_('binocular.unsicher_btn_on')
+							: $_('binocular.unsicher_btn_off')}
+					</button>
 				</Alert>
 			{:else if confirming}
 				<Alert color="success" class="text-center mt-3 mb-0 w-100">
@@ -560,17 +576,6 @@
 						</div>
 					{/if}
 				{/if}
-
-				<button
-					class="btn w-100 mb-2 unsicher-btn {letzterUnsicher
-						? 'btn-primary'
-						: 'btn-outline-primary'}"
-					disabled={sending || gefuellteAnzahl === 0}
-					aria-pressed={letzterUnsicher}
-					onclick={toggleUnsicher}
-				>
-					{letzterUnsicher ? $_('binocular.unsicher_btn_on') : $_('binocular.unsicher_btn_off')}
-				</button>
 
 				<button
 					class="btn btn-outline-danger w-100 undo-btn"

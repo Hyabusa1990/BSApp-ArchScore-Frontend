@@ -119,15 +119,22 @@ export const binocularApi = {
 		);
 	},
 
-	// Schaltet den zuletzt erfassten Pfeil zwischen sicher und unsicher um (`*`/Leerzeichen an
-	// der letzten Position von `certainty`). Ohne Pfeil passiert nichts (aktueller Stand zurück).
-	toggleLetzterPfeilUnsicher: async (token: string, scheibennummer: number) => {
+	// Schaltet einen erfassten Pfeil (0-basierter Index) zwischen sicher und unsicher um
+	// (`*`/Leerzeichen an dieser Position von `certainty`). Ein nicht erfasster Index ändert
+	// nichts (aktueller Stand zurück).
+	toggleUnsicher: async (token: string, scheibennummer: number, index: number) => {
 		const cur = await currentState(token, scheibennummer);
-		if (!cur.shots) return binocularApi.getScheibe(token, scheibennummer);
-		const last = cur.shots.length - 1;
-		const flipped = cur.certainty[last] === '*' ? ' ' : '*';
+		if (index < 0 || index >= cur.shots.length) {
+			return binocularApi.getScheibe(token, scheibennummer);
+		}
+		const flipped = cur.certainty[index] === '*' ? ' ' : '*';
 		return clean(
-			await putState(token, scheibennummer, cur.shots, cur.certainty.slice(0, last) + flipped)
+			await putState(
+				token,
+				scheibennummer,
+				cur.shots,
+				cur.certainty.slice(0, index) + flipped + cur.certainty.slice(index + 1)
+			)
 		);
 	},
 

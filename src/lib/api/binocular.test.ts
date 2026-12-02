@@ -124,21 +124,24 @@ test('Anzeige: offener Satz in setScores erscheint nicht', async () => {
 	globalThis.fetch = orig;
 });
 
-test('toggleLetzterPfeilUnsicher markiert den letzten Pfeil und schaltet zur체ck', async () => {
+test('toggleUnsicher markiert einen beliebigen Pfeil und schaltet zur체ck', async () => {
 	await binocularApi.postPfeil('guid', 1, 10);
 	await binocularApi.postPfeil('guid', 1, 8);
 
-	const unsicher = await binocularApi.toggleLetzterPfeilUnsicher('guid', 1);
-	assert.equal(putCertainties.at(-1), ' *');
-	assert.equal(unsicher.certainty, ' *');
+	const unsicher = await binocularApi.toggleUnsicher('guid', 1, 0);
+	assert.equal(putCertainties.at(-1), '*');
+	assert.equal(unsicher.certainty, '* ');
 
-	const sicher = await binocularApi.toggleLetzterPfeilUnsicher('guid', 1);
-	assert.equal(sicher.certainty?.trim(), '');
+	const beide = await binocularApi.toggleUnsicher('guid', 1, 1);
+	assert.equal(beide.certainty, '**');
+
+	const sicher = await binocularApi.toggleUnsicher('guid', 1, 0);
+	assert.equal(sicher.certainty, ' *');
 });
 
 test('Markierung bleibt beim Anh채ngen erhalten, neuer Pfeil ist sicher, Undo k체rzt certainty', async () => {
 	await binocularApi.postPfeil('guid', 1, 10);
-	await binocularApi.toggleLetzterPfeilUnsicher('guid', 1);
+	await binocularApi.toggleUnsicher('guid', 1, 0);
 	const mit = await binocularApi.postPfeil('guid', 1, 7);
 	assert.equal(mit.shots, '+7');
 	assert.equal(mit.certainty, '* ');
@@ -152,7 +155,7 @@ test('Markierung bleibt beim Anh채ngen erhalten, neuer Pfeil ist sicher, Undo k�
 
 test('Toggle ohne erfassten Pfeil 채ndert nichts', async () => {
 	const before = puts.length;
-	await binocularApi.toggleLetzterPfeilUnsicher('guid', 1);
+	await binocularApi.toggleUnsicher('guid', 1, 0);
 	assert.equal(puts.length, before);
 });
 
