@@ -434,44 +434,51 @@
 		outline-offset: 2px;
 	}
 
-	/* Übersichts-Display: bis zu 8 Blöcke untereinander in der linken Bildschirmhälfte — alle
-	   Größen entsprechend kleiner als im Match-Display (Pfeilgröße folgt der gemessenen Höhe). */
+	/* Übersichts-Display: alle Matches müssen auf EINEN Bildschirm. Die Größen richten sich
+	   deshalb nach `--blk` — der Höhe, die ein Teamblock tatsächlich bekommt (gemessen und von
+	   DisplayOverview gesetzt: Containerhöhe / Anzahl Blöcke). So passt jede Matchzahl, ohne
+	   Überlauf; die Pfeilgröße folgt wie im Match-Display der gemessenen Zeilenhöhe. */
 	.monitor-block.compact {
-		padding: 0.15rem clamp(0.5rem, 1vw, 1rem);
-		gap: clamp(0.15rem, 0.4vh, 0.4rem);
+		--b: var(--blk, 4rem);
+		padding: calc(var(--b) * 0.04) clamp(0.5rem, 1vw, 1rem);
+		gap: calc(var(--b) * 0.05);
+		overflow: hidden;
 	}
 	.compact .monitor-header {
-		gap: clamp(0.4rem, 0.8vh, 0.8rem);
+		gap: calc(var(--b) * 0.12);
 	}
 	.compact .monitor-badge {
-		width: clamp(1.4rem, 3.4vh, 3rem);
-		height: clamp(1.4rem, 3.4vh, 3rem);
-		font-size: clamp(0.8rem, 2vh, 1.8rem);
+		width: calc(var(--b) * 0.34);
+		height: calc(var(--b) * 0.34);
+		font-size: calc(var(--b) * 0.22);
+		border-radius: calc(var(--b) * 0.05);
 	}
 	.compact .monitor-team-name {
-		font-size: clamp(1rem, 3.2vh, 3rem);
+		font-size: calc(var(--b) * 0.3);
+		line-height: 1.1;
 	}
 	.compact .monitor-schuetzen-grid {
-		gap: clamp(0.3rem, 0.6vw, 0.8rem);
+		gap: calc(var(--b) * 0.1);
 	}
 	.compact .monitor-schuetze-chip {
-		font-size: clamp(0.8rem, 2.6vh, 2.4rem);
-		padding: 0.1rem 0.5rem;
-		border-radius: 0.4rem;
+		font-size: calc(var(--b) * 0.28);
+		padding: 0 calc(var(--b) * 0.12);
+		border-radius: calc(var(--b) * 0.08);
 	}
 	.compact .monitor-box {
-		min-width: clamp(2.5rem, 5vw, 7rem);
-		font-size: clamp(1.2rem, 7.5vh, 6rem);
-		padding: 0 0.4rem;
+		min-width: calc(var(--b) * 1.1);
+		font-size: calc(var(--b) * 0.55);
+		padding: 0 calc(var(--b) * 0.1);
+		border-radius: calc(var(--b) * 0.07);
 	}
 	.compact .monitor-boxes {
-		gap: clamp(0.3rem, 0.5vw, 0.6rem);
+		gap: calc(var(--b) * 0.1);
 	}
 	.compact .monitor-satz-row {
-		gap: clamp(0.4rem, 1vw, 1rem);
+		gap: calc(var(--b) * 0.2);
 	}
 	.compact .monitor-arrow {
-		border-radius: 0.35rem;
+		border-radius: calc(var(--b) * 0.06);
 	}
 
 	.monitor-arrow-leer {

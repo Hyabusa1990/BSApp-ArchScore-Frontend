@@ -14,6 +14,11 @@
 		leagueTable: LeagueTablePosition[];
 	}>();
 
+	// Höhe des Match-Bereichs wird gemessen; jeder Teamblock bekommt davon seinen Anteil
+	// (2 Blöcke je Match). `--blk` steuert die Typografie in `MonitorTeamBlock compact`, damit
+	// immer alle Matches auf einen Bildschirm passen, egal wie viele es sind.
+	let matchesHeight = $state(0);
+
 	const paare = $derived(
 		matches
 			.filter((m: MatchDisplayData) => m.targets.length >= 2)
@@ -24,10 +29,16 @@
 				view: deriveMatchView(m.targets[0], m.targets[1])
 			}))
 	);
+
+	const blk = $derived(matchesHeight > 0 ? matchesHeight / (Math.max(1, paare.length) * 2) : 0);
 </script>
 
 <div class="overview">
-	<div class="overview-matches">
+	<div
+		class="overview-matches"
+		bind:clientHeight={matchesHeight}
+		style:--blk={blk > 0 ? `${blk}px` : undefined}
+	>
 		{#each paare as p (p.matchNo)}
 			<div class="overview-match">
 				<MonitorTeamBlock
@@ -74,6 +85,7 @@
 		flex-direction: column;
 		min-width: 0;
 		min-height: 0;
+		overflow: hidden;
 	}
 
 	/* Ein Match = zwei Teamblöcke; dünne Linie zwischen den Matches. */
