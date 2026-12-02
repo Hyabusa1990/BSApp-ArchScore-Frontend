@@ -83,7 +83,8 @@ export const deviceHandlers = [
 		if (
 			body.displayType !== 'None' &&
 			body.displayType !== 'Match' &&
-			body.displayType !== 'LeagueTable'
+			body.displayType !== 'LeagueTable' &&
+			body.displayType !== 'Overview'
 		) {
 			return HttpResponse.json({ detail: 'displayType fehlt oder ungültig' }, { status: 422 });
 		}

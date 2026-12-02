@@ -12,7 +12,8 @@
 		satzpunkteZurueck = false,
 		satzpunkteUnentschieden = false,
 		gegnerSetScores = null,
-		verbleibendeSaetze = 0
+		verbleibendeSaetze = 0,
+		compact = false
 	} = $props<{
 		seite: DisplaySeite;
 		rechtsOrientiert?: boolean;
@@ -25,6 +26,8 @@
 		/** Anzahl noch möglicher weiterer Sätze (0 wenn das Match entschieden ist) — wird in
 		 * ZWISCHEN_SAETZEN als graue Platzhalter hinter den Satz-Kästchen gezeigt. */
 		verbleibendeSaetze?: number;
+		/** Kleine Typografie für das Übersichts-Display (mehrere Matches untereinander). */
+		compact?: boolean;
 	}>();
 
 	const status = $derived(deriveMonitorStatus(seite));
@@ -194,7 +197,7 @@
 	}
 </script>
 
-<div class="monitor-block">
+<div class="monitor-block" class:compact>
 	<div class="monitor-header {rechtsOrientiert ? 'monitor-header-rechts' : ''}">
 		<span class="monitor-badge">{seite.targetNo ?? '–'}</span>
 		<span class="monitor-team-name">{seite.teamName ?? $_('display.no_team')}</span>
@@ -429,6 +432,46 @@
 	.monitor-arrow-unsicher {
 		outline: 4px solid #2f8cff;
 		outline-offset: 2px;
+	}
+
+	/* Übersichts-Display: bis zu 8 Blöcke untereinander in der linken Bildschirmhälfte — alle
+	   Größen entsprechend kleiner als im Match-Display (Pfeilgröße folgt der gemessenen Höhe). */
+	.monitor-block.compact {
+		padding: 0.15rem clamp(0.5rem, 1vw, 1rem);
+		gap: clamp(0.15rem, 0.4vh, 0.4rem);
+	}
+	.compact .monitor-header {
+		gap: clamp(0.4rem, 0.8vh, 0.8rem);
+	}
+	.compact .monitor-badge {
+		width: clamp(1.4rem, 3.4vh, 3rem);
+		height: clamp(1.4rem, 3.4vh, 3rem);
+		font-size: clamp(0.8rem, 2vh, 1.8rem);
+	}
+	.compact .monitor-team-name {
+		font-size: clamp(1rem, 3.2vh, 3rem);
+	}
+	.compact .monitor-schuetzen-grid {
+		gap: clamp(0.3rem, 0.6vw, 0.8rem);
+	}
+	.compact .monitor-schuetze-chip {
+		font-size: clamp(0.8rem, 2.6vh, 2.4rem);
+		padding: 0.1rem 0.5rem;
+		border-radius: 0.4rem;
+	}
+	.compact .monitor-box {
+		min-width: clamp(2.5rem, 5vw, 7rem);
+		font-size: clamp(1.2rem, 7.5vh, 6rem);
+		padding: 0 0.4rem;
+	}
+	.compact .monitor-boxes {
+		gap: clamp(0.3rem, 0.5vw, 0.6rem);
+	}
+	.compact .monitor-satz-row {
+		gap: clamp(0.4rem, 1vw, 1rem);
+	}
+	.compact .monitor-arrow {
+		border-radius: 0.35rem;
 	}
 
 	.monitor-arrow-leer {
