@@ -95,6 +95,29 @@ function leereSeite(targetNo: number | null): DisplaySeite {
 	};
 }
 
+/**
+ * Mock-Schützenmeldung (im Betrieb kommt sie aus einer externen App, das Admin-Modell kennt
+ * keine): je nach Scheibe volle, partielle (2 Namen) oder keine Meldung, damit alle Zustände
+ * testbar sind. Unabhängig vom Scoring-Zustand — die Matchkontrolle legt ihn für jede Scheibe
+ * schon beim Öffnen an, die Meldung muss trotzdem vor dem ersten Pfeil sichtbar sein.
+ */
+function mockAthletes(scheibennummer: number): AthleteData[] {
+	if (scheibennummer % 3 === 1) {
+		return [
+			{ no: 1, surname: 'Müller', firstNames: 'Anna' },
+			{ no: 2, surname: 'Schmidt', firstNames: 'Jan' },
+			{ no: 3, surname: 'Weber', firstNames: 'Lena' }
+		];
+	}
+	if (scheibennummer % 3 === 2) {
+		return [
+			{ no: 1, surname: 'Fischer', firstNames: 'Tom' },
+			{ no: 2, surname: 'Wagner' }
+		];
+	}
+	return [];
+}
+
 function buildSeiteForScheibe(scheibennummer: number | null): DisplaySeite {
 	if (scheibennummer === null) return leereSeite(null);
 
@@ -107,24 +130,8 @@ function buildSeiteForScheibe(scheibennummer: number | null): DisplaySeite {
 	// Match aktiv, aber der Spotter hat diese Scheibe noch nie geöffnet — Scoring-Zustand
 	// existiert dann noch gar nicht (peekScoringState legt ihn bewusst nicht an, siehe
 	// shared-state.ts). shots/setScores bleiben leer -> deriveMonitorStatus liefert
-	// VOR_DEM_MATCH. athletes ist reiner Mock-Platzhalter (das Admin-Modell kennt keine echte
-	// Schützen-Aufstellung, die Meldung kommt im Betrieb aus einer externen App) — nur damit alle
-	// Zustände testbar sind: je nach Scheibe volle, partielle (2 Namen) oder keine Liste (nur
-	// Platzhalter-Kacheln).
+	// VOR_DEM_MATCH.
 	if (!scoringOwn) {
-		const athletes: AthleteData[] =
-			scheibennummer % 3 === 1
-				? [
-						{ no: 1, surname: 'Müller', firstNames: 'Anna' },
-						{ no: 2, surname: 'Schmidt', firstNames: 'Jan' },
-						{ no: 3, surname: 'Weber', firstNames: 'Lena' }
-					]
-				: scheibennummer % 3 === 2
-					? [
-							{ no: 1, surname: 'Fischer', firstNames: 'Tom' },
-							{ no: 2, surname: 'Wagner' }
-						]
-					: [];
 		return {
 			targetNo: scheibennummer,
 			teamName: mannschaft,
@@ -133,7 +140,7 @@ function buildSeiteForScheibe(scheibennummer: number | null): DisplaySeite {
 			currentSetScore: null,
 			currentSetConfirmed: false,
 			setPoints: null,
-			athletes
+			athletes: mockAthletes(scheibennummer)
 		};
 	}
 
@@ -163,7 +170,7 @@ function buildSeiteForScheibe(scheibennummer: number | null): DisplaySeite {
 		teamName: mannschaft,
 		shots: padShots(shotsAktuellerSatz) || null,
 		certainty: padShots(certaintyFor(scoringOwn, shotsAktuellerSatz)),
-		athletes: [],
+		athletes: mockAthletes(scheibennummer),
 		setScores: setScores.length > 0 ? setScores : null,
 		currentSetScore: shotsAktuellerSatz ? ringSumme(scoringOwn.vorlaeufige_passen, lfdNr) : null,
 		currentSetConfirmed,
