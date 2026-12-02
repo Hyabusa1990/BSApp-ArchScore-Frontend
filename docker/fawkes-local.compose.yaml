@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: fawkes
+      POSTGRES_USER: fawkes
+      POSTGRES_PASSWORD: fawkes-local
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U fawkes -d fawkes']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    image: ghcr.io/hyabusa1990/bsapp-archscore-backend:latest
+    environment:
+      ASPNETCORE_URLS: http://+:80
+      ASPNETCORE_ENVIRONMENT: Development
+      Jwt__Key: local-test-jwt-key-local-test-jwt-key-123456
+      JwtDevice__Key: local-test-device-key-local-test-device-key-123456
+      ConnectionStrings__FawkesConnection: Host=postgres;Username=fawkes;Password=fawkes-local;Database=fawkes;TrustServerCertificate=True;
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '18081:80'

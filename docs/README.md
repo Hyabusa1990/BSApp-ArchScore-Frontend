@@ -54,3 +54,18 @@ curl -sL https://raw.githubusercontent.com/Hyabusa1990/BSApp-ArchScore-Backend/m
 
 Es gibt keine Automatik (kein Submodule-Pinning mehr) — die Datei kann also vom tatsächlichen Stand
 des Backend-Repos abweichen, wenn sie nicht manuell nachgezogen wird.
+
+## Integrationstests gegen das Original-Backend
+
+`npm run test:integration` fährt die API-Module des Frontends gegen ein echtes Fawkes (lokal per
+`docker/fawkes-local.compose.yaml`, siehe CLAUDE.md). Stand 2026-12-02 (Image `latest`, Spec identisch
+mit `Fawkes-OpenApi.json`): alle Tests grün, u. a.
+
+- `certainty` übersteht Anhängen/Markieren/Undo/Lesen; `putShots` mit `certainty` in einem Schritt
+- `athletes` (per `PUT …/athletes` gesetzt) kommen in Runden-Ansicht und Display an
+- `Overview` liefert `matches[]` (4 Matches × 2 Scheiben) **und** `leagueTablePositions` (8 Einträge)
+
+Auffälligkeiten (Backend, nicht in der Spec): `POST /Auth/register/{token}` verlangt den Query-Parameter
+`email` (sonst 400 `INVALID_REQUEST`, „Email is required“) und liefert für Tokens mit `/` 400
+`VERIFICATION_FAILED` bzw. 404 (Token steht im Pfad). `authApi.verifyRegistration` sendet bisher keine
+E-Mail — die Registrierungsbestätigung der Oberfläche hängt daran.
