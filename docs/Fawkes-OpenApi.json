@@ -775,6 +775,74 @@
 				]
 			}
 		},
+		"/fixtures/{fixtureId}/rounds/{roundNo}/targets/{targetNo}/athletes": {
+			"put": {
+				"tags": ["Dos"],
+				"summary": "Records the athletes shooting on a target in a round, replacing any athletes recorded before. The order of the athletes is kept.",
+				"parameters": [
+					{
+						"name": "fixtureId",
+						"in": "path",
+						"description": "The id of the fixture.",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int32"
+						}
+					},
+					{
+						"name": "roundNo",
+						"in": "path",
+						"description": "The number of the round.",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int32"
+						}
+					},
+					{
+						"name": "targetNo",
+						"in": "path",
+						"description": "The number of the target.",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int32"
+						}
+					}
+				],
+				"requestBody": {
+					"description": "The athletes, at most three.",
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/Fawkes.Api.Controllers.DosController.UpdateAthletesRequest"
+							}
+						},
+						"text/json": {
+							"schema": {
+								"$ref": "#/components/schemas/Fawkes.Api.Controllers.DosController.UpdateAthletesRequest"
+							}
+						},
+						"application/*+json": {
+							"schema": {
+								"$ref": "#/components/schemas/Fawkes.Api.Controllers.DosController.UpdateAthletesRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK"
+					}
+				},
+				"security": [
+					{
+						"Bearer": []
+					}
+				]
+			}
+		},
 		"/fixtures/{fixtureId}/rounds/{roundNo}/targets/{targetNo}/sets/{setNo}/score": {
 			"put": {
 				"tags": ["Dos"],
@@ -1460,6 +1528,29 @@
 	},
 	"components": {
 		"schemas": {
+			"Fawkes.Api.Controllers.AthleteData": {
+				"required": ["no", "surname"],
+				"type": "object",
+				"properties": {
+					"no": {
+						"type": "integer",
+						"description": "The athlete's number.",
+						"format": "int32"
+					},
+					"surname": {
+						"type": "string",
+						"description": "The athlete's surname.",
+						"nullable": true
+					},
+					"firstNames": {
+						"type": "string",
+						"description": "The athlete's first names.",
+						"nullable": true
+					}
+				},
+				"additionalProperties": false,
+				"description": "An athlete shooting for a team on a target."
+			},
 			"Fawkes.Api.Controllers.AuthController.ChangePasswordRequest": {
 				"required": ["currentPassword", "newPassword"],
 				"type": "object",
@@ -1602,7 +1693,7 @@
 				"description": "Specifies the theme for the device display."
 			},
 			"Fawkes.Api.Controllers.DeviceManagementController.DisplayType": {
-				"enum": ["None", "Match", "LeagueTable"],
+				"enum": ["None", "Match", "LeagueTable", "Overview"],
 				"type": "string",
 				"description": "Specifies the type of information to display on the device."
 			},
@@ -1707,6 +1798,14 @@
 						},
 						"nullable": true
 					},
+					"matches": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Fawkes.Api.Controllers.DisplaysController.MatchDisplayDataResponse"
+						},
+						"description": "All matches of the current round, ordered by match number. Only set for the Overview display type; empty before the first round.",
+						"nullable": true
+					},
 					"deviceCode": {
 						"type": "string",
 						"nullable": true
@@ -1720,7 +1819,7 @@
 				"type": "string"
 			},
 			"Fawkes.Api.Controllers.DisplaysController.DisplayType": {
-				"enum": ["Unassigned", "None", "Match", "Table"],
+				"enum": ["Unassigned", "None", "Match", "Table", "Overview"],
 				"type": "string"
 			},
 			"Fawkes.Api.Controllers.DisplaysController.LeagueTablePosition": {
@@ -1757,6 +1856,26 @@
 				},
 				"additionalProperties": false
 			},
+			"Fawkes.Api.Controllers.DisplaysController.MatchDisplayDataResponse": {
+				"type": "object",
+				"properties": {
+					"matchNo": {
+						"type": "integer",
+						"description": "Match number; match n is played on targets 2n-1 and 2n.",
+						"format": "int32"
+					},
+					"targets": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Fawkes.Api.Controllers.DisplaysController.TargetDisplayData"
+						},
+						"description": "Both targets of the match, with the same fields as on a Match display.",
+						"nullable": true
+					}
+				},
+				"additionalProperties": false,
+				"description": "One match of the current round on an Overview display."
+			},
 			"Fawkes.Api.Controllers.DisplaysController.TargetDisplayData": {
 				"type": "object",
 				"properties": {
@@ -1784,6 +1903,19 @@
 					"shots": {
 						"type": "string",
 						"description": "Shot values obtained by the team in the current set. 10 is encoded as \"+\" and \"M\" is encoded as \"0\". All other shot values are encoded as their respective integer values. For example, a shot value of 9 is encoded as \"9\". The shot values are concatenated into a single string. For example, if the team has shot 10, M, and 8 in the current set, the Shots property would be set to \"+08\".",
+						"nullable": true
+					},
+					"certainty": {
+						"type": "string",
+						"description": "Certainty of each shot in Shots, one character per shot at the same position: \"*\" marks a shot the spotter marked as uncertain, a blank a certain one. Always as long as Shots.",
+						"nullable": true
+					},
+					"athletes": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Fawkes.Api.Controllers.AthleteData"
+						},
+						"description": "The athletes shooting on this target in the current round, in the order they were recorded. Empty until they are recorded.",
 						"nullable": true
 					},
 					"currentSetScore": {
@@ -1897,6 +2029,29 @@
 							"nullable": true
 						},
 						"description": "The set scores for the team on this target.",
+						"nullable": true
+					},
+					"athletes": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Fawkes.Api.Controllers.AthleteData"
+						},
+						"description": "The athletes shooting on this target in this round, in the order they were recorded. Empty until they are recorded.",
+						"nullable": true
+					}
+				},
+				"additionalProperties": false
+			},
+			"Fawkes.Api.Controllers.DosController.UpdateAthletesRequest": {
+				"required": ["athletes"],
+				"type": "object",
+				"properties": {
+					"athletes": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Fawkes.Api.Controllers.AthleteData"
+						},
+						"description": "The athletes shooting on the target, at most three. Their order is kept as sent. An empty list removes all athletes from the target.",
 						"nullable": true
 					}
 				},
@@ -2112,6 +2267,11 @@
 						"description": "Shot values obtained by the team in the current set. 10 is encoded as \"+\" and \"M\" is encoded as \"0\". All other shot values are encoded as their respective integer values. For example, a shot value of 9 is encoded as \"9\". The shot values are concatenated into a single string. For example, if the team has shot 10, M, and 8 in the current set, the Shots property would be set to \"+08\".",
 						"nullable": true
 					},
+					"certainty": {
+						"type": "string",
+						"description": "Certainty of each shot in Shots, one character per shot at the same position: \"*\" marks an uncertain shot, a blank a certain one. For example, if the spotter is unsure about the second shot of \"+08\", Certainty would be \" * \". Missing characters count as certain, so the property can be omitted when all shots are certain.",
+						"nullable": true
+					},
 					"targetNo": {
 						"type": "integer",
 						"description": "Target number",
@@ -2152,6 +2312,11 @@
 					"shots": {
 						"type": "string",
 						"description": "Shot values obtained by the team in the current set. 10 is encoded as \"+\" and \"M\" is encoded as \"0\". All other shot values are encoded as their respective integer values. For example, a shot value of 9 is encoded as \"9\". The shot values are concatenated into a single string. For example, if the team has shot 10, M, and 8 in the current set, the Shots property would be set to \"+08\".",
+						"nullable": true
+					},
+					"certainty": {
+						"type": "string",
+						"description": "Certainty of each shot in Shots, one character per shot at the same position: \"*\" marks an uncertain shot, a blank a certain one. For example, if the spotter is unsure about the second shot of \"+08\", Certainty would be \" * \". Missing characters count as certain, so the property can be omitted when all shots are certain.",
 						"nullable": true
 					}
 				},

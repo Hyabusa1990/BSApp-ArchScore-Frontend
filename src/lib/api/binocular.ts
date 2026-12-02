@@ -1,4 +1,4 @@
-import { normalizeShots, normalizeShotsOrNull } from '$lib/shots';
+import { normalizeCertainty, normalizeShots, normalizeShotsOrNull } from '$lib/shots';
 import { apiClient } from './client';
 
 /**
@@ -34,6 +34,9 @@ export interface BinocularMatch {
 	 * Stringende, kein Platzhalter.
 	 */
 	shots: string | null;
+	/** Spec-Sync 2026-12-02: ein Zeichen pro Pfeil in `shots`, `*` = unsicher, Leerzeichen =
+	 * sicher. Nach `clean` immer so lang wie `shots`. */
+	certainty?: string;
 	/** Ob der aktuelle Satz vom Spotter final bestätigt wurde (danach keine Änderung mehr) —
 	 * bleibt auch `true`, wenn das Match auf dieser Scheibe komplett entschieden ist (kein
 	 * weiterer Satz kommt mehr), siehe `mocks/binoculars.ts`. */
@@ -67,7 +70,8 @@ function spotterPath(token: string, scheibennummer: number): string {
 // jede Antwort wird hier bereinigt, damit weder der nächste Pfeil hinter die Füllzeichen
 // angehängt noch ein Leerzeichen als Miss ("M") angezeigt wird.
 function clean(match: BinocularMatch): BinocularMatch {
-	return { ...match, shots: normalizeShotsOrNull(match.shots) };
+	const shots = normalizeShotsOrNull(match.shots);
+	return { ...match, shots, certainty: normalizeCertainty(match.certainty, shots) };
 }
 
 async function currentShots(token: string, scheibennummer: number): Promise<string> {

@@ -41,11 +41,11 @@ export const binocularHandlers = [
 		`${API_URL}/fixtures/:token/targets/:scheibennummer/spotter/shots`,
 		async ({ params, request }) => {
 			const scheibennummer = Number(params.scheibennummer);
-			const body = (await request.json()) as { shots?: string };
+			const body = (await request.json()) as { shots?: string; certainty?: string };
 			if (typeof body.shots !== 'string') {
 				return HttpResponse.json({ detail: 'shots fehlt oder ungültig' }, { status: 422 });
 			}
-			return toResponse(setShots(String(params.token), scheibennummer, body.shots));
+			return toResponse(setShots(String(params.token), scheibennummer, body.shots, body.certainty));
 		}
 	),
 

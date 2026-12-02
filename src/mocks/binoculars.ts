@@ -67,6 +67,11 @@ export function encodeShots(passenImSatz: VorlaeufigePasse[]): string {
 	return chars.join('');
 }
 
+/** Certainty des aktuellen Satzes, wie Fawkes immer so lang wie `shots`. */
+export function certaintyFor(scoring: ScheibenScoringState, shots: string): string {
+	return (scoring.certainty ?? '').padEnd(shots.length, ' ').slice(0, shots.length);
+}
+
 function buildMatch(scheibennummer: number, { found, scoring }: Resolved): BinocularMatch {
 	const gegnerScheibe = found.seite === 'a' ? found.begegnung.scheibe_b : found.begegnung.scheibe_a;
 	const stand = berechneMatchStand(
@@ -90,6 +95,7 @@ function buildMatch(scheibennummer: number, { found, scoring }: Resolved): Binoc
 		currentSetNo: scoring.aktueller_satz,
 		currentSetScore: shots ? ringSumme(scoring.vorlaeufige_passen, scoring.aktueller_satz) : null,
 		shots: padShots(shots),
+		certainty: padShots(certaintyFor(scoring, shots)),
 		// Bewusst nicht nur "aktueller Satz schon bestätigt": ist das Match auf dieser Scheibe
 		// komplett entschieden (stand.beendet), kommt nie wieder ein neuer Satz, den man
 		// bestätigen könnte — ohne diese Ergänzung bliebe isConfirmed für immer `false`, obwohl
@@ -146,7 +152,12 @@ function decodeShots(shots: string, lfdNr: number): VorlaeufigePasse[] {
 // jedem Aufruf (kein separater Einzelpfeil-/Undo-Endpunkt) — ersetzt die bisherigen
 // applyPfeil/undoLast: der übergebene String wird komplett neu dekodiert und die Passen des
 // aktuellen Satzes werden vollständig ersetzt.
-export function setShots(token: string, scheibennummer: number, shots: string): ResolveResult {
+export function setShots(
+	token: string,
+	scheibennummer: number,
+	shots: string,
+	certainty?: string
+): ResolveResult {
 	const outcome = resolvePairing(token, scheibennummer);
 	if (outcome.kind !== 'ok') return outcome;
 
@@ -156,6 +167,9 @@ export function setShots(token: string, scheibennummer: number, shots: string): 
 		...scoring.vorlaeufige_passen.filter((p) => p.lfd_nr !== lfdNr),
 		...decodeShots(shots, lfdNr)
 	];
+
+	// Wie Fawkes: ohne `certainty` im Request gilt alles als sicher.
+	scoring.certainty = certainty ?? '';
 
 	saveScoringState(scheibennummer, scoring);
 	return { kind: 'ok', match: buildMatch(scheibennummer, outcome.resolved) };
@@ -170,6 +184,7 @@ export function bestaetigeSatz(token: string, scheibennummer: number): ResolveRe
 		scoring.schuetze_bestaetigte_saetze.push(scoring.aktueller_satz);
 	}
 	scoring.aktueller_satz += 1;
+	scoring.certainty = '';
 
 	saveScoringState(scheibennummer, scoring);
 	return { kind: 'ok', match: buildMatch(scheibennummer, outcome.resolved) };

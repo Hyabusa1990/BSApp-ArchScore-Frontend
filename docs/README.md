@@ -33,6 +33,14 @@ C#-Backend „Fawkes".
   unbestätigte E-Mail; 201/204 als Erfolgscodes; neue Validierungen (`INVALID_ROUND_NO`,
   `INVALID_MATCH_NO`, `MATCH_NO_REQUIRED`, `INVALID_SCORE`, `USER_NOT_FOUND`).
 
+- **Stand 2026-12-02:** Test-Instanz (`https://spotter-test.bsapp.de/api/swagger/v1/swagger.json`),
+  per Prettier ins Repo-Format gebracht; Spec-Commit auf `main` unbekannt. Rein additiv ggü.
+  2026-10-27: `PUT /fixtures/{id}/rounds/{n}/targets/{t}/athletes` (Schützenmeldung, bis zu 3,
+  kommt im Betrieb aus einer externen App), `AthleteData`, `athletes` in `TargetInformation` und
+  `TargetDisplayData`; `certainty` (ein Zeichen pro Pfeil, `*` = unsicher) in `SubmitShotsRequest`,
+  `GetSpotterTargetInfo` und `TargetDisplayData`; `DisplayType.Overview` +
+  `DisplayDataResponse.matches[]` (`MatchDisplayDataResponse`).
+
 Das frühere `ArchScore-SpecsAndDocu`-Submodule (separates Repo mit `openapi.yaml`) ist entfernt —
 diese Datei existiert im Backend-Repo nicht mehr, `Fawkes-OpenApi.json` ist die einzige verbleibende
 Spec-Quelle.

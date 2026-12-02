@@ -1,4 +1,4 @@
-import { normalizeShotsOrNull } from '$lib/shots';
+import { normalizeCertainty, normalizeShotsOrNull } from '$lib/shots';
 import { apiClient } from './client';
 
 /**
@@ -49,7 +49,7 @@ export interface DeviceTokenResponse {
 	expiresIn: number;
 }
 
-export type DisplayDataType = 'Unassigned' | 'None' | 'Match' | 'Table';
+export type DisplayDataType = 'Unassigned' | 'None' | 'Match' | 'Table' | 'Overview';
 
 /** `Fawkes.Api.Controllers.DisplayController.DisplayTheme` — eigenes Schema ggü.
  * `bildschirme.ts`s `DisplayTheme`, gleiche zwei Werte, wie schon bei `DisplayType`/
@@ -78,6 +78,26 @@ export interface DisplaySeite {
 	 * behandeln. Nur relevant für `VOR_DEM_MATCH`, siehe `deriveMonitorStatus`.
 	 */
 	shooters?: string[];
+	/** Spec-Sync 2026-12-02: ein Zeichen pro Pfeil in `shots`, `*` = vom Spotter als unsicher
+	 * markiert, Leerzeichen = sicher. Nach `getData` immer so lang wie `shots`. */
+	certainty?: string;
+	/** Spec-Sync 2026-12-02: die in der externen App gemeldeten Schützen dieser Scheibe in
+	 * der aktuellen Runde, in Meldereihenfolge; leer, solange nichts gemeldet ist. */
+	athletes?: AthleteData[] | null;
+}
+
+/** `Fawkes.Api.Controllers.AthleteData`. */
+export interface AthleteData {
+	no: number;
+	surname: string;
+	firstNames?: string | null;
+}
+
+/** `Fawkes.Api.Controllers.DisplaysController.MatchDisplayDataResponse` — ein Match der Runde auf
+ * einem Overview-Display; Match n läuft auf den Scheiben 2n-1 und 2n. */
+export interface MatchDisplayData {
+	matchNo: number;
+	targets: DisplaySeite[];
 }
 
 export type MonitorStatus = 'VOR_DEM_MATCH' | 'SATZ_LAEUFT' | 'ZWISCHEN_SAETZEN';
@@ -130,6 +150,9 @@ export interface DisplayDataResponse {
 	targets: DisplaySeite[];
 	/** Nur befüllt, wenn `displayType === 'LeagueTable'` — sonst leer/`null`. */
 	leagueTablePositions: LeagueTablePosition[] | null;
+	/** Nur bei `displayType === 'Overview'`: alle Matches der aktuellen Runde nach `matchNo`
+	 * sortiert (vor der ersten Runde leer). Nach `getData` nie `null`. */
+	matches: MatchDisplayData[];
 	/** Seit Pfad-Sync 2026-09-28 neu — derselbe Code wie aus `register()`, hier nochmal vom
 	 * Server bestätigt. Aktuell ungenutzt, siehe Modul-Kommentar oben. */
 	deviceCode: string;
@@ -167,6 +190,17 @@ function withConfirmedSet(
 	return bisher.length === 0 ? [t.currentSetScore] : bisher;
 }
 
+function cleanSeite(t: DisplaySeite): DisplaySeite {
+	const shots = normalizeShotsOrNull(t.shots);
+	return {
+		...t,
+		shots,
+		certainty: normalizeCertainty(t.certainty, shots),
+		athletes: t.athletes ?? [],
+		setScores: withConfirmedSet(stripOpenSet(t.setScores), t)
+	};
+}
+
 export const displayApi = {
 	register: () => apiClient.get<DeviceTokenResponse>('/displays/register'),
 
@@ -176,10 +210,10 @@ export const displayApi = {
 		const data = await apiClient.get<DisplayDataResponse>('/displays/data', accessToken);
 		return {
 			...data,
-			targets: (data.targets ?? []).map((t) => ({
-				...t,
-				shots: normalizeShotsOrNull(t.shots),
-				setScores: withConfirmedSet(stripOpenSet(t.setScores), t)
+			targets: (data.targets ?? []).map(cleanSeite),
+			matches: (data.matches ?? []).map((m) => ({
+				...m,
+				targets: (m.targets ?? []).map(cleanSeite)
 			}))
 		};
 	},

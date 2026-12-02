@@ -28,6 +28,8 @@ export interface ScheibenScoringState {
 	aktueller_satz: number;
 	vorlaeufige_passen: VorlaeufigePasse[];
 	schuetze_bestaetigte_saetze: number[];
+	/** Unsicher-Markierung (`*`/Leerzeichen pro Pfeil) des aktuellen Satzes, siehe `certainty`. */
+	certainty?: string;
 }
 
 const STORAGE_KEY = 'scoring';

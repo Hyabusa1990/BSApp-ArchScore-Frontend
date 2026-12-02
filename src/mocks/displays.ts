@@ -9,7 +9,7 @@ import {
 	registerDeviceCode
 } from './veranstaltungen';
 import { berechneMatchStand, peekScoringState, ringSumme } from './shared-state';
-import { encodeShots, padShots } from './binoculars';
+import { certaintyFor, encodeShots, padShots } from './binoculars';
 import { loadState, saveState } from './persist';
 import { randomUUID } from './uuid';
 
@@ -149,6 +149,8 @@ function buildSeiteForScheibe(scheibennummer: number | null): DisplaySeite {
 		targetNo: scheibennummer,
 		teamName: mannschaft,
 		shots: padShots(shotsAktuellerSatz) || null,
+		certainty: padShots(certaintyFor(scoringOwn, shotsAktuellerSatz)),
+		athletes: [],
 		setScores: setScores.length > 0 ? setScores : null,
 		currentSetScore: shotsAktuellerSatz ? ringSumme(scoringOwn.vorlaeufige_passen, lfdNr) : null,
 		currentSetConfirmed,
@@ -188,6 +190,7 @@ export function getDisplayData(accessToken: string): DisplayDataResponse | undef
 			displayTheme: 'Dark',
 			targets: [],
 			leagueTablePositions: [],
+			matches: [],
 			deviceCode
 		};
 	}
@@ -200,6 +203,24 @@ export function getDisplayData(accessToken: string): DisplayDataResponse | undef
 			displayTheme: device.displayTheme,
 			targets: [],
 			leagueTablePositions: getLeagueTable(veranstaltungId),
+			matches: [],
+			deviceCode
+		};
+	}
+
+	if (device.displayType === 'Overview') {
+		// Alle Begegnungen der freigegebenen Runde; Match n = Scheiben 2n-1/2n (wie Fawkes).
+		const runde = getCurrentRoundNo(veranstaltungId);
+		const begegnungen = runde !== undefined ? begegnungenForMatch(veranstaltungId, runde) : [];
+		return {
+			displayType: 'Overview',
+			displayTheme: device.displayTheme,
+			targets: [],
+			leagueTablePositions: [],
+			matches: begegnungen.map((b, i) => ({
+				matchNo: i + 1,
+				targets: [buildSeiteForScheibe(b.scheibe_a), buildSeiteForScheibe(b.scheibe_b)]
+			})),
 			deviceCode
 		};
 	}
@@ -210,6 +231,7 @@ export function getDisplayData(accessToken: string): DisplayDataResponse | undef
 			displayTheme: device.displayTheme,
 			targets: [],
 			leagueTablePositions: [],
+			matches: [],
 			deviceCode
 		};
 	}
@@ -225,6 +247,7 @@ export function getDisplayData(accessToken: string): DisplayDataResponse | undef
 			displayTheme: device.displayTheme,
 			targets: [],
 			leagueTablePositions: [],
+			matches: [],
 			deviceCode
 		};
 	}
@@ -234,6 +257,7 @@ export function getDisplayData(accessToken: string): DisplayDataResponse | undef
 		displayTheme: device.displayTheme,
 		targets: [buildSeiteForScheibe(begegnung.scheibe_a), buildSeiteForScheibe(begegnung.scheibe_b)],
 		leagueTablePositions: [],
+		matches: [],
 		deviceCode
 	};
 }

@@ -13,3 +13,21 @@ export function normalizeShots(shots: string | null | undefined): string {
 export function normalizeShotsOrNull(shots: string | null): string | null {
 	return shots === null ? null : normalizeShots(shots);
 }
+
+/**
+ * `certainty` hat pro Pfeil in `shots` ein Zeichen: `*` = unsicher, Leerzeichen = sicher. Fehlende
+ * Zeichen (Feld fehlt/kürzer als `shots`) zählen als sicher, überzählige werden abgeschnitten —
+ * das Ergebnis ist immer genau so lang wie `shots` (nach `normalizeShots`).
+ */
+export function normalizeCertainty(
+	certainty: string | null | undefined,
+	shots: string | null | undefined
+): string {
+	const laenge = normalizeShots(shots).length;
+	return (certainty ?? '').padEnd(laenge, ' ').slice(0, laenge);
+}
+
+/** Pfeil-Indizes (0-basiert), die als unsicher markiert sind. */
+export function uncertainIndexes(certainty: string | null | undefined): number[] {
+	return [...(certainty ?? '')].flatMap((c, i) => (c === '*' ? [i] : []));
+}
