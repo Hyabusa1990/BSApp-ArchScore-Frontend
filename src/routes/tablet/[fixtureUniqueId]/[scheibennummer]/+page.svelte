@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { binocularApi, decodeShot, type BinocularMatch } from '$lib/api/binocular';
+	import { binocularApi, decodeShot, encodeShot, type BinocularMatch } from '$lib/api/binocular';
 	import { APIError } from '$lib/api/client';
+	import { normalizeCertainty, uncertainIndexes } from '$lib/shots';
 
 	import { _ } from 'svelte-i18n';
 	import { Alert, Spinner } from '@sveltestrap/sveltestrap';
@@ -65,6 +66,11 @@
 	}
 
 	const gefuellteAnzahl = $derived(arrows.filter((v) => v !== null).length);
+	// Unsicher markierte Pfeile (Index in `arrows`), vom Server — `*` = unsicher.
+	const unsichere = $derived(
+		new Set(uncertainIndexes(normalizeCertainty(matchData?.certainty, matchData?.shots)))
+	);
+	const letzterUnsicher = $derived(gefuellteAnzahl > 0 && unsichere.has(gefuellteAnzahl - 1));
 	const aktivePosition = $derived(Math.min(Math.floor(gefuellteAnzahl / 2), 2));
 	// Alle 6 Pfeile erfasst, aber noch nicht bestätigt -> Bestätigen-Button zeigen.
 	const confirming = $derived(
@@ -268,39 +274,33 @@
 		korrekturIndex = korrekturIndex === index ? null : index;
 	}
 
-	// Korrigiert einen bereits erfassten Pfeil, auch wenn danach schon weitere
-	// Pfeile getippt wurden: nimmt alle Pfeile ab (und mit) dem Zielindex zurück
-	// (bestehender undo-Endpunkt), setzt den neuen Wert, spielt die dazwischen
-	// erfassten Werte danach unverändert wieder ein. Rein auf Basis bestehender
-	// Endpunkte — kein Backend-Änderung nötig.
+	// Korrigiert einen bereits erfassten Pfeil, auch wenn danach schon weitere Pfeile getippt
+	// wurden: ersetzt den Wert und schreibt den kompletten Satz per PUT zurück.
 	async function applyCorrection(index: number, ringzahl: number) {
 		if (sending) return;
-		const totalFilledBefore = gefuellteAnzahl;
-		const replayValues = arrows.slice(index + 1, totalFilledBefore) as number[];
 
-		// Optimistisch sofort anzeigen
+		// Neuer Stand komplett lokal berechnet und in einem Rutsch gesetzt: der korrigierte Pfeil
+		// gilt danach als sicher, die Markierung der übrigen Pfeile bleibt erhalten.
 		const updated = [...arrows];
 		updated[index] = ringzahl;
+		const gefuellt = updated.filter((v): v is number => v !== null);
+		const shots = gefuellt.map(encodeShot).join('');
+		const certainty = gefuellt
+			.map((_, i) => (i !== index && unsichere.has(i) ? '*' : ' '))
+			.join('');
+
+		// Optimistisch sofort anzeigen
 		arrows = updated;
 		korrekturIndex = null;
 
 		sending = true;
 		actionError = null;
 		try {
-			const undoCount = totalFilledBefore - index;
-			let md: BinocularMatch | undefined;
-			for (let i = 0; i < undoCount; i++) {
-				md = await binocularApi.postUndo(token, scheibennummer);
-			}
-			md = await binocularApi.postPfeil(token, scheibennummer, ringzahl);
-			for (const v of replayValues) {
-				md = await binocularApi.postPfeil(token, scheibennummer, v);
-			}
-			matchData = md!;
-			arrows = arrowsFromShots(md!.shots);
+			const md = await binocularApi.putShots(token, scheibennummer, shots, certainty);
+			matchData = md;
+			arrows = arrowsFromShots(md.shots);
 		} catch (err) {
-			// Bei einem Fehler mitten in der Korrektur-Sequenz ist der lokale Stand
-			// nicht mehr zuverlässig — Server-Stand neu laden statt zu raten.
+			// Lokaler Stand nicht mehr zuverlässig — Server-Stand neu laden statt zu raten.
 			try {
 				const fresh = await binocularApi.getScheibe(token, scheibennummer);
 				matchData = fresh;
@@ -310,6 +310,23 @@
 			}
 			const detail = err instanceof APIError ? (err.data as { detail?: string })?.detail : null;
 			actionError = detail ?? $_('binocular.korrektur_error');
+		} finally {
+			sending = false;
+		}
+	}
+
+	// Schaltet den zuletzt erfassten Pfeil zwischen sicher und unsicher um.
+	async function toggleUnsicher() {
+		if (sending || locked || gefuellteAnzahl === 0) return;
+		sending = true;
+		actionError = null;
+		try {
+			const md = await binocularApi.toggleLetzterPfeilUnsicher(token, scheibennummer);
+			matchData = md;
+			arrows = arrowsFromShots(md.shots);
+		} catch (err) {
+			const detail = err instanceof APIError ? (err.data as { detail?: string })?.detail : null;
+			actionError = detail ?? $_('binocular.unsicher_error');
 		} finally {
 			sending = false;
 		}
@@ -451,7 +468,7 @@
 								type="button"
 								class="pfeil-feld {pfeilColorClass(arrows[idx])} {korrekturIndex === idx
 									? 'pfeil-korrektur'
-									: ''}"
+									: ''} {arrows[idx] !== null && unsichere.has(idx) ? 'pfeil-unsicher' : ''}"
 								disabled={arrows[idx] === null || sending || locked}
 								onclick={() => toggleKorrektur(idx)}
 							>
@@ -543,6 +560,17 @@
 						</div>
 					{/if}
 				{/if}
+
+				<button
+					class="btn w-100 mb-2 unsicher-btn {letzterUnsicher
+						? 'btn-primary'
+						: 'btn-outline-primary'}"
+					disabled={sending || gefuellteAnzahl === 0}
+					aria-pressed={letzterUnsicher}
+					onclick={toggleUnsicher}
+				>
+					{letzterUnsicher ? $_('binocular.unsicher_btn_on') : $_('binocular.unsicher_btn_off')}
+				</button>
 
 				<button
 					class="btn btn-outline-danger w-100 undo-btn"
@@ -671,6 +699,19 @@
 	.pfeil-feld.pfeil-korrektur:focus {
 		outline: 3px solid #fd7e14;
 		outline-offset: 2px;
+	}
+
+	/* Unsicherer Pfeil (vom Spotter markiert): blauer Ring mit weißem Abstand, damit er auch auf
+	   den blauen Pfeilfeldern (5-6) erkennbar bleibt. Wie auf dem Display (Issue #56). */
+	.pfeil-unsicher {
+		box-shadow:
+			0 0 0 3px #fff,
+			0 0 0 6px #0d6efd;
+	}
+
+	.unsicher-btn {
+		min-height: 48px;
+		font-weight: 700;
 	}
 
 	.pfeil-leer {

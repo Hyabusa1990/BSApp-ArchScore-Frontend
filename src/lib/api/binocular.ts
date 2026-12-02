@@ -74,11 +74,26 @@ function clean(match: BinocularMatch): BinocularMatch {
 	return { ...match, shots, certainty: normalizeCertainty(match.certainty, shots) };
 }
 
-async function currentShots(token: string, scheibennummer: number): Promise<string> {
-	const info = await apiClient.get<Pick<BinocularMatch, 'shots'>>(
+// Aktueller Stand für die "GET, ändern, PUT"-Aufrufe unten: `shots` ohne Füllzeichen und
+// `certainty` genau so lang wie `shots` (fehlende Zeichen = sicher).
+async function currentState(
+	token: string,
+	scheibennummer: number
+): Promise<{ shots: string; certainty: string }> {
+	const info = await apiClient.get<Pick<BinocularMatch, 'shots' | 'certainty'>>(
 		`${spotterPath(token, scheibennummer)}/info`
 	);
-	return normalizeShots(info.shots);
+	const shots = normalizeShots(info.shots);
+	return { shots, certainty: normalizeCertainty(info.certainty, shots) };
+}
+
+// PUT überschreibt `shots` und `certainty` zusammen: ohne `certainty` im Body gälte alles als
+// sicher — daher wird sie bei jedem Schreibzugriff mitgesendet.
+function putState(token: string, scheibennummer: number, shots: string, certainty: string) {
+	return apiClient.put<BinocularMatch>(`${spotterPath(token, scheibennummer)}/shots`, {
+		shots,
+		certainty: certainty.trimEnd()
+	});
 }
 
 export const binocularApi = {
@@ -87,29 +102,40 @@ export const binocularApi = {
 
 	// PUT überschreibt bei jedem Aufruf den kompletten shots-String des aktuellen Satzes
 	// (kein Einzelpfeil-Endpunkt) — daher hier erst den aktuellen Stand per GET holen, das
-	// neue Zeichen anhängen und den vollen String senden.
+	// neue Zeichen anhängen und den vollen String senden. Ein neuer Pfeil gilt als sicher.
 	postPfeil: async (token: string, scheibennummer: number, ringzahl: number) => {
-		const shots = (await currentShots(token, scheibennummer)) + encodeShot(ringzahl);
+		const cur = await currentState(token, scheibennummer);
 		return clean(
-			await apiClient.put<BinocularMatch>(`${spotterPath(token, scheibennummer)}/shots`, { shots })
+			await putState(token, scheibennummer, cur.shots + encodeShot(ringzahl), cur.certainty + ' ')
 		);
 	},
 
-	// Kein serverseitiger Undo-Call mehr: letztes Zeichen vom aktuellen shots-String
-	// entfernen, verkürzten String per PUT senden.
+	// Kein serverseitiger Undo-Call mehr: letztes Zeichen von shots und certainty entfernen,
+	// verkürzten Stand per PUT senden.
 	postUndo: async (token: string, scheibennummer: number) => {
-		const shots = (await currentShots(token, scheibennummer)).slice(0, -1);
+		const cur = await currentState(token, scheibennummer);
 		return clean(
-			await apiClient.put<BinocularMatch>(`${spotterPath(token, scheibennummer)}/shots`, { shots })
+			await putState(token, scheibennummer, cur.shots.slice(0, -1), cur.certainty.slice(0, -1))
+		);
+	},
+
+	// Schaltet den zuletzt erfassten Pfeil zwischen sicher und unsicher um (`*`/Leerzeichen an
+	// der letzten Position von `certainty`). Ohne Pfeil passiert nichts (aktueller Stand zurück).
+	toggleLetzterPfeilUnsicher: async (token: string, scheibennummer: number) => {
+		const cur = await currentState(token, scheibennummer);
+		if (!cur.shots) return binocularApi.getScheibe(token, scheibennummer);
+		const last = cur.shots.length - 1;
+		const flipped = cur.certainty[last] === '*' ? ' ' : '*';
+		return clean(
+			await putState(token, scheibennummer, cur.shots, cur.certainty.slice(0, last) + flipped)
 		);
 	},
 
 	// Setzt den kompletten shots-String des aktuellen Satzes in einem Rutsch (Team-Ansicht:
-	// Summenkorrektur durch die Schützen, siehe `$lib/set-score.ts`).
-	putShots: async (token: string, scheibennummer: number, shots: string) =>
-		clean(
-			await apiClient.put<BinocularMatch>(`${spotterPath(token, scheibennummer)}/shots`, { shots })
-		),
+	// Summenkorrektur durch die Schützen, siehe `$lib/set-score.ts`; Pfeilkorrektur im Spotter).
+	// Ohne `certainty` gilt alles als sicher.
+	putShots: async (token: string, scheibennummer: number, shots: string, certainty = '') =>
+		clean(await putState(token, scheibennummer, shots, certainty)),
 
 	postBestaetigeSatz: async (token: string, scheibennummer: number) =>
 		clean(

@@ -14,6 +14,8 @@ import { deriveMonitorStatus, displayApi, type DisplaySeite } from './display';
 const originalFetch = globalThis.fetch;
 let stored = '';
 let puts: string[] = [];
+let storedCertainty = '';
+let putCertainties: string[] = [];
 
 function padded(shots: string) {
 	return shots ? shots.padEnd(6, ' ') : shots;
@@ -21,7 +23,9 @@ function padded(shots: string) {
 
 beforeEach(() => {
 	stored = '';
+	storedCertainty = '';
 	puts = [];
+	putCertainties = [];
 	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = String(input);
 		const method = init?.method ?? 'GET';
@@ -33,11 +37,15 @@ beforeEach(() => {
 				currentSetScore: null,
 				isConfirmed: false,
 				matchComplete: false,
-				shots
+				shots,
+				certainty: padded(storedCertainty)
 			});
 		if (url.endsWith('/spotter/shots') && method === 'PUT') {
 			const sent = JSON.parse(String(init?.body)).shots as string;
+			const sentCertainty = (JSON.parse(String(init?.body)).certainty as string | undefined) ?? '';
 			puts.push(sent);
+			putCertainties.push(sentCertainty);
+			storedCertainty = sentCertainty.slice(0, 6).trimEnd();
 			stored = sent.slice(0, 6).trimEnd();
 			return new Response(body(stored));
 		}
@@ -114,4 +122,41 @@ test('Anzeige: offener Satz in setScores erscheint nicht', async () => {
 	assert.deepEqual(zwischen.setScores, [56, 56]);
 	assert.equal(deriveMonitorStatus(zwischen), 'ZWISCHEN_SAETZEN');
 	globalThis.fetch = orig;
+});
+
+test('toggleLetzterPfeilUnsicher markiert den letzten Pfeil und schaltet zurück', async () => {
+	await binocularApi.postPfeil('guid', 1, 10);
+	await binocularApi.postPfeil('guid', 1, 8);
+
+	const unsicher = await binocularApi.toggleLetzterPfeilUnsicher('guid', 1);
+	assert.equal(putCertainties.at(-1), ' *');
+	assert.equal(unsicher.certainty, ' *');
+
+	const sicher = await binocularApi.toggleLetzterPfeilUnsicher('guid', 1);
+	assert.equal(sicher.certainty?.trim(), '');
+});
+
+test('Markierung bleibt beim Anhängen erhalten, neuer Pfeil ist sicher, Undo kürzt certainty', async () => {
+	await binocularApi.postPfeil('guid', 1, 10);
+	await binocularApi.toggleLetzterPfeilUnsicher('guid', 1);
+	const mit = await binocularApi.postPfeil('guid', 1, 7);
+	assert.equal(mit.shots, '+7');
+	assert.equal(mit.certainty, '* ');
+
+	await binocularApi.postUndo('guid', 1);
+	assert.equal(putCertainties.at(-1), '*');
+	const zurueck = await binocularApi.postUndo('guid', 1);
+	assert.equal(zurueck.shots, '');
+	assert.equal(putCertainties.at(-1), '');
+});
+
+test('Toggle ohne erfassten Pfeil ändert nichts', async () => {
+	const before = puts.length;
+	await binocularApi.toggleLetzterPfeilUnsicher('guid', 1);
+	assert.equal(puts.length, before);
+});
+
+test('putShots sendet certainty mit', async () => {
+	const md = await binocularApi.putShots('guid', 1, '+08', ' * ');
+	assert.equal(md.certainty, ' * ');
 });
