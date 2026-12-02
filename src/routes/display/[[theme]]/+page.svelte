@@ -272,6 +272,8 @@
 		--monitor-compare-equal-bg: #ced4da;
 		--monitor-compare-equal-fg: #212529;
 		--monitor-error: #dc3545;
+		--monitor-match-alt: rgba(255, 255, 255, 0.06);
+		--monitor-match-divider: rgba(255, 255, 255, 0.28);
 
 		height: 100dvh;
 		width: 100vw;
@@ -302,6 +304,8 @@
 		--monitor-compare-equal-bg: #b9c0c8;
 		--monitor-compare-equal-fg: #1b1f24;
 		--monitor-error: #b02a37;
+		--monitor-match-alt: rgba(0, 0, 0, 0.055);
+		--monitor-match-divider: rgba(0, 0, 0, 0.3);
 	}
 
 	.monitor-center {

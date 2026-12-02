@@ -94,11 +94,21 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
-		border-bottom: 1px solid var(--monitor-divider-line);
+		/* Matches klar voneinander absetzen: dickere Trennlinie + abwechselnd leicht getönter
+		   Hintergrund; die zwei Teams eines Matches bleiben durch eine dünne Linie verbunden. */
+		border-bottom: 4px solid var(--monitor-match-divider);
+	}
+
+	.overview-match:nth-child(even) {
+		background: var(--monitor-match-alt);
 	}
 
 	.overview-match:last-child {
 		border-bottom: none;
+	}
+
+	.overview-match > :global(.monitor-block + .monitor-block) {
+		border-top: 1px solid var(--monitor-divider-line);
 	}
 
 	.overview-table {
