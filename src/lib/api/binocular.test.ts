@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { binocularApi } from './binocular';
 import { uncertainIndexes } from '../shots';
-import { deriveMonitorStatus, displayApi, type DisplaySeite } from './display';
+import { athleteLabel, deriveMonitorStatus, displayApi, type DisplaySeite } from './display';
 
 /**
  * Regression: Fawkes füllt `shots` beim Lesen mit Leerzeichen auf Satzlänge auf ("+     ").
@@ -188,4 +188,44 @@ test('Anzeige: certainty kommt index-gleich zu shots an und markiert unsichere P
 	assert.deepEqual(uncertainIndexes(a.certainty), [1]);
 	// Fehlendes Feld = alles sicher
 	assert.deepEqual(uncertainIndexes(b.certainty), []);
+});
+
+test('athleteLabel: Vorname Nachname, ohne Vornamen nur der Nachname', () => {
+	assert.equal(athleteLabel({ no: 1, surname: 'Müller', firstNames: 'Anna' }), 'Anna Müller');
+	assert.equal(athleteLabel({ no: 2, surname: 'Wagner' }), 'Wagner');
+	assert.equal(athleteLabel({ no: 3, surname: ' Weber ', firstNames: ' ' }), 'Weber');
+});
+
+test('Anzeige: athletes kommt nie null an und behält die Meldereihenfolge', async () => {
+	const orig = globalThis.fetch;
+	globalThis.fetch = (async () =>
+		new Response(
+			JSON.stringify({
+				displayType: 'Match',
+				displayTheme: 'Light',
+				targets: [
+					{
+						targetNo: 1,
+						teamName: 'A',
+						shots: null,
+						setScores: null,
+						athletes: [
+							{ no: 7, surname: 'Zweiter' },
+							{ no: 3, surname: 'Erster' }
+						]
+					},
+					{ targetNo: 2, teamName: 'B', shots: null, setScores: null, athletes: null }
+				],
+				leagueTablePositions: null,
+				deviceCode: null
+			})
+		)) as typeof fetch;
+	const [a, b] = (await displayApi.getData('t')).targets as DisplaySeite[];
+	globalThis.fetch = orig;
+
+	assert.deepEqual(
+		a.athletes?.map((x) => x.surname),
+		['Zweiter', 'Erster']
+	);
+	assert.deepEqual(b.athletes, []);
 });

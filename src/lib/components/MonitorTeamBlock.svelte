@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { deriveMonitorStatus, type DisplaySeite } from '$lib/api/display';
+	import { athleteLabel, deriveMonitorStatus, type DisplaySeite } from '$lib/api/display';
 	import { decodeShot } from '$lib/api/binocular';
 	import { uncertainIndexes } from '$lib/shots';
 	import { _ } from 'svelte-i18n';
@@ -205,7 +205,8 @@
 		     gleiche Geometrie wie der Namens-Chip, damit nichts springt, wenn Namen eintreffen. -->
 		<div class="monitor-schuetzen-grid">
 			{#each [0, 1, 2] as i (i)}
-				{@const name = seite.shooters?.[i]}
+				{@const athlete = seite.athletes?.[i]}
+				{@const name = athlete ? athleteLabel(athlete) : ''}
 				{#if name}
 					<div class="monitor-schuetze-chip">{name}</div>
 				{:else}

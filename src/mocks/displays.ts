@@ -1,4 +1,9 @@
-import type { DeviceTokenResponse, DisplayDataResponse, DisplaySeite } from '$lib/api/display';
+import type {
+	AthleteData,
+	DeviceTokenResponse,
+	DisplayDataResponse,
+	DisplaySeite
+} from '$lib/api/display';
 import {
 	begegnungenForMatch,
 	findAktivesMatchFuerScheibe,
@@ -102,16 +107,24 @@ function buildSeiteForScheibe(scheibennummer: number | null): DisplaySeite {
 	// Match aktiv, aber der Spotter hat diese Scheibe noch nie geöffnet — Scoring-Zustand
 	// existiert dann noch gar nicht (peekScoringState legt ihn bewusst nicht an, siehe
 	// shared-state.ts). shots/setScores bleiben leer -> deriveMonitorStatus liefert
-	// VOR_DEM_MATCH. shooters ist reiner Mock-Platzhalter (das Admin-Modell kennt keine echte
-	// Schützen-Aufstellung, siehe binoculars.ts) — nur damit alle Zustände testbar sind: je nach
-	// Scheibe volle, partielle (2 Namen) oder keine Liste (nur Platzhalter-Kacheln).
+	// VOR_DEM_MATCH. athletes ist reiner Mock-Platzhalter (das Admin-Modell kennt keine echte
+	// Schützen-Aufstellung, die Meldung kommt im Betrieb aus einer externen App) — nur damit alle
+	// Zustände testbar sind: je nach Scheibe volle, partielle (2 Namen) oder keine Liste (nur
+	// Platzhalter-Kacheln).
 	if (!scoringOwn) {
-		const shooters =
+		const athletes: AthleteData[] =
 			scheibennummer % 3 === 1
-				? ['Schütze 1', 'Schütze 2', 'Schütze 3']
+				? [
+						{ no: 1, surname: 'Müller', firstNames: 'Anna' },
+						{ no: 2, surname: 'Schmidt', firstNames: 'Jan' },
+						{ no: 3, surname: 'Weber', firstNames: 'Lena' }
+					]
 				: scheibennummer % 3 === 2
-					? ['Schütze 1', 'Schütze 2']
-					: undefined;
+					? [
+							{ no: 1, surname: 'Fischer', firstNames: 'Tom' },
+							{ no: 2, surname: 'Wagner' }
+						]
+					: [];
 		return {
 			targetNo: scheibennummer,
 			teamName: mannschaft,
@@ -120,7 +133,7 @@ function buildSeiteForScheibe(scheibennummer: number | null): DisplaySeite {
 			currentSetScore: null,
 			currentSetConfirmed: false,
 			setPoints: null,
-			shooters
+			athletes
 		};
 	}
 

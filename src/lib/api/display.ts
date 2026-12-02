@@ -73,17 +73,18 @@ export interface DisplaySeite {
 	 * `deriveMonitorStatus`. Fehlt/`false` = Satz noch offen. */
 	currentSetConfirmed?: boolean;
 	setPoints: number | null;
-	/**
-	 * Noch nicht Teil der aktuellen Fawkes-Spec (kommt evtl. später) — defensiv/optional
-	 * behandeln. Nur relevant für `VOR_DEM_MATCH`, siehe `deriveMonitorStatus`.
-	 */
-	shooters?: string[];
 	/** Spec-Sync 2026-12-02: ein Zeichen pro Pfeil in `shots`, `*` = vom Spotter als unsicher
 	 * markiert, Leerzeichen = sicher. Nach `getData` immer so lang wie `shots`. */
 	certainty?: string;
 	/** Spec-Sync 2026-12-02: die in der externen App gemeldeten Schützen dieser Scheibe in
-	 * der aktuellen Runde, in Meldereihenfolge; leer, solange nichts gemeldet ist. */
+	 * der aktuellen Runde, in Meldereihenfolge; leer, solange nichts gemeldet ist. Das Display
+	 * zeigt sie nur in `VOR_DEM_MATCH` (siehe `deriveMonitorStatus`). */
 	athletes?: AthleteData[] | null;
+}
+
+/** Anzeigename eines gemeldeten Schützen: "Vorname Nachname", ohne Vornamen nur der Nachname. */
+export function athleteLabel(athlete: AthleteData): string {
+	return [athlete.firstNames?.trim(), athlete.surname?.trim()].filter(Boolean).join(' ');
 }
 
 /** `Fawkes.Api.Controllers.AthleteData`. */
