@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { _ } from 'svelte-i18n';
+	import { DEFAULT_OVERVIEW_LAYOUT, type OverviewLayout } from '$lib/overviewLayout';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { auth } from '$lib/stores/auth.svelte';
@@ -114,9 +115,28 @@
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
 
-	// Lokaler Bearbeitungsentwurf pro Gerät (displayType/matchNo/displayTheme) — erst "Speichern"
+	// Lokaler Bearbeitungsentwurf pro Gerät (displayType/matchNo/displayTheme/overviewLayout) — erst "Speichern"
 	// persistiert.
-	type Draft = { displayType: DisplayType; matchNo: number | null; displayTheme: DisplayTheme };
+	type Draft = {
+		displayType: DisplayType;
+		matchNo: number | null;
+		displayTheme: DisplayTheme;
+		overviewLayout: OverviewLayout;
+	};
+	const overviewLayouts: { value: OverviewLayout; label: string }[] = [
+		{ value: 'TwoToOne', label: '2:1' },
+		{ value: 'OneToOne', label: '1:1' },
+		{ value: 'OneToTwo', label: '1:2' }
+	];
+
+	function toDraft(d: Device): Draft {
+		return {
+			displayType: d.displayType,
+			matchNo: d.matchNo,
+			displayTheme: d.displayTheme,
+			overviewLayout: d.overviewLayout ?? DEFAULT_OVERVIEW_LAYOUT
+		};
+	}
 	let drafts = $state<Record<number, Draft>>({});
 	let savingId = $state<number | null>(null);
 	let unassignTarget = $state<Device | null>(null);
@@ -197,7 +217,10 @@
 	 * Wunsch Gero (2026-09-04): Kartenname soll zeigen, WOFÜR ein Gerät gerade steht, nicht nur
 	 * seine ID. Ignoriert einen evtl. gesetzten eigenen Namen bewusst (dient auch als Vorschau-
 	 * Platzhalter im Namensfeld, siehe Template). */
-	function autoDeviceName(draft: Draft | undefined, deviceId: number): string {
+	function autoDeviceName(
+		draft: Pick<Draft, 'displayType' | 'matchNo'> | undefined,
+		deviceId: number
+	): string {
 		if (!draft) return $_('bildschirme.device_label', { values: { id: deviceId } });
 		if (draft.displayType === 'Match') {
 			const scheiben = draft.matchNo !== null ? begegnungScheiben[draft.matchNo] : undefined;
@@ -302,12 +325,7 @@
 				veranstaltungApi.get(auth.accessToken!, fixtureId),
 				bildschirmeApi.list(auth.accessToken!, fixtureId)
 			]);
-			drafts = Object.fromEntries(
-				devices.map((d) => [
-					d.id,
-					{ displayType: d.displayType, matchNo: d.matchNo, displayTheme: d.displayTheme }
-				])
-			);
+			drafts = Object.fromEntries(devices.map((d) => [d.id, toDraft(d)]));
 			// Cache mit dem serverseitig bekannten Stand warmhalten, auch ohne dass der Admin die
 			// Begegnung in dieser Session schon mal angefasst hat (siehe restoreLastMatchNo oben).
 			for (const d of devices) {
@@ -392,17 +410,11 @@
 					const updated = await bildschirmeApi.update(auth.accessToken!, fixtureId, created.id, {
 						displayType: original.displayType,
 						matchNo: original.matchNo,
-						displayTheme: original.displayTheme
+						displayTheme: original.displayTheme,
+						overviewLayout: original.overviewLayout ?? DEFAULT_OVERVIEW_LAYOUT
 					});
 					devices = [...devices, updated];
-					drafts = {
-						...drafts,
-						[updated.id]: {
-							displayType: updated.displayType,
-							matchNo: updated.matchNo,
-							displayTheme: updated.displayTheme
-						}
-					};
+					drafts = { ...drafts, [updated.id]: toDraft(updated) };
 					if (updated.matchNo !== null) rememberMatchNo(updated.id, updated.matchNo);
 					customNames = { ...customNames, [updated.id]: recallCustomName(updated.id) };
 					transferDevices = transferDevices.filter((d) => d.id !== deviceId);
@@ -451,17 +463,11 @@
 			const updated = await bildschirmeApi.update(auth.accessToken!, fixtureId, d.id, {
 				displayType: draft.displayType,
 				matchNo: draft.displayType === 'Match' ? draft.matchNo : null,
-				displayTheme: draft.displayTheme
+				displayTheme: draft.displayTheme,
+				overviewLayout: draft.overviewLayout
 			});
 			devices = devices.map((x) => (x.id === d.id ? updated : x));
-			drafts = {
-				...drafts,
-				[d.id]: {
-					displayType: updated.displayType,
-					matchNo: updated.matchNo,
-					displayTheme: updated.displayTheme
-				}
-			};
+			drafts = { ...drafts, [d.id]: toDraft(updated) };
 		} catch {
 			saveError = $_('bildschirme.error_save');
 		} finally {
@@ -492,10 +498,7 @@
 		try {
 			const d = await bildschirmeApi.assign(auth.accessToken!, fixtureId, newDeviceCode.trim());
 			devices = [...devices, d];
-			drafts = {
-				...drafts,
-				[d.id]: { displayType: d.displayType, matchNo: d.matchNo, displayTheme: d.displayTheme }
-			};
+			drafts = { ...drafts, [d.id]: toDraft(d) };
 			customNames = { ...customNames, [d.id]: recallCustomName(d.id) };
 			newDeviceCode = '';
 		} catch (err) {
@@ -856,6 +859,37 @@
 										</label>
 									</div>
 								</div>
+
+								{#if draft.displayType === 'Overview'}
+									<div class="mb-3">
+										<div class="form-label small mb-1">
+											{$_('bildschirme.overview_layout_label')}
+										</div>
+										<div
+											class="btn-group w-100"
+											role="group"
+											aria-label={$_('bildschirme.overview_layout_label')}
+										>
+											{#each overviewLayouts as layout (layout.value)}
+												<input
+													type="radio"
+													class="btn-check"
+													name="overview-layout-{d.id}"
+													id="overview-layout-{d.id}-{layout.value}"
+													autocomplete="off"
+													bind:group={draft.overviewLayout}
+													value={layout.value}
+												/>
+												<label
+													class="btn btn-sm btn-outline-primary flex-fill"
+													for="overview-layout-{d.id}-{layout.value}"
+												>
+													{layout.label}
+												</label>
+											{/each}
+										</div>
+									</div>
+								{/if}
 
 								{#if draft.displayType === 'Match'}
 									<div class="mb-3">

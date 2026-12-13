@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { API_URL } from '$lib/config';
 import type { User } from '$lib/api/auth';
 import type { UpdateDeviceData } from '$lib/api/bildschirme';
+import { DEFAULT_OVERVIEW_LAYOUT, OVERVIEW_PARTS } from '$lib/overviewLayout';
 import { userFromAccessToken } from '../db';
 import {
 	assignDevice,
@@ -91,7 +92,16 @@ export const deviceHandlers = [
 		if (body.displayTheme !== 'Light' && body.displayTheme !== 'Dark') {
 			return HttpResponse.json({ detail: 'displayTheme fehlt oder ungültig' }, { status: 422 });
 		}
+		// Wie Fawkes: fehlt das Feld, gilt wieder der Default.
+		const overviewLayout = body.overviewLayout ?? DEFAULT_OVERVIEW_LAYOUT;
+		if (!Object.hasOwn(OVERVIEW_PARTS, overviewLayout)) {
+			return HttpResponse.json(
+				{ code: 'INVALID_OVERVIEW_LAYOUT', detail: 'overviewLayout ungültig' },
+				{ status: 400 }
+			);
+		}
 		const device = updateDevice(String(v.id), Number(params.deviceId), {
+			overviewLayout,
 			displayType: body.displayType,
 			matchNo: body.matchNo ?? null,
 			displayTheme: body.displayTheme

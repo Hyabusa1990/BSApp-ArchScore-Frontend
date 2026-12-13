@@ -1,3 +1,4 @@
+import type { OverviewLayout } from '$lib/overviewLayout';
 import { apiClient } from './client';
 
 /**
@@ -37,12 +38,17 @@ export interface Device {
 	/** Nur relevant bei `displayType === 'Match'`. */
 	matchNo: number | null;
 	displayTheme: DisplayTheme;
+	/** Nur relevant bei `displayType === 'Overview'`. Laut Spec optional — ältere Backends liefern
+	 * es nicht, dann gilt `DEFAULT_OVERVIEW_LAYOUT`. */
+	overviewLayout?: OverviewLayout;
 }
 
 export interface UpdateDeviceData {
 	displayType: DisplayType;
 	matchNo: number | null;
 	displayTheme: DisplayTheme;
+	/** Immer mitschicken: Fehlt das Feld, setzt Fawkes das Gerät auf `TwoToOne` zurück. */
+	overviewLayout: OverviewLayout;
 }
 
 /**

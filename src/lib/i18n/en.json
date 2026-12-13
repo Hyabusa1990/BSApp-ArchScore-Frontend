@@ -308,6 +308,7 @@
 		"display_theme_label": "Theme",
 		"theme_light": "Light",
 		"theme_dark": "Dark",
+		"overview_layout_label": "Table : matches",
 		"match_no_label": "Encounter / Lane",
 		"save_btn": "Save",
 		"unassign_btn": "Remove",

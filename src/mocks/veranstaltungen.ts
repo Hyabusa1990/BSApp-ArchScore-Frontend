@@ -1,3 +1,4 @@
+import { DEFAULT_OVERVIEW_LAYOUT } from '$lib/overviewLayout';
 import type { User } from '$lib/api/auth';
 import type {
 	Veranstaltung,
@@ -415,6 +416,7 @@ function seedState(): State {
 					displayType: 'Match',
 					matchNo: 1,
 					displayTheme: 'Dark',
+					overviewLayout: DEFAULT_OVERVIEW_LAYOUT,
 					deviceCode: 'DEV-SEED01'
 				}
 			],
@@ -424,6 +426,7 @@ function seedState(): State {
 					displayType: 'LeagueTable',
 					matchNo: null,
 					displayTheme: 'Light',
+					overviewLayout: DEFAULT_OVERVIEW_LAYOUT,
 					deviceCode: 'DEV-SEED02'
 				}
 			]
@@ -719,8 +722,11 @@ function randomDeviceCode(): string {
 }
 
 /** Für Liste/assign/update — nur der Einzel-GET (`findDevice`) reicht den `deviceCode` durch. */
-function toPublicDevice({ id, displayType, matchNo, displayTheme }: StoredDevice): Device {
-	return { id, displayType, matchNo, displayTheme };
+function toPublicDevice(d: StoredDevice): Device {
+	const { id, displayType, matchNo, displayTheme } = d;
+	// Schon gespeicherte Geräte kennen das Feld noch nicht.
+	const overviewLayout = d.overviewLayout ?? DEFAULT_OVERVIEW_LAYOUT;
+	return { id, displayType, matchNo, displayTheme, overviewLayout };
 }
 
 export function devicesFor(veranstaltungId: string): Device[] {
@@ -765,6 +771,7 @@ export function assignDevice(veranstaltungId: string, deviceCode: string): Devic
 		// Live-Server aktuell `500 NotImplementedException`, Stand 2026-09-04) — Default
 		// mangels Vorgabe auf `Dark` gesetzt, wie bisher schon App-weiter Default.
 		displayTheme: 'Dark',
+		overviewLayout: DEFAULT_OVERVIEW_LAYOUT,
 		deviceCode
 	};
 	(state.devices[veranstaltungId] ??= []).push(device);

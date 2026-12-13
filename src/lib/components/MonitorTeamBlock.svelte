@@ -2,6 +2,7 @@
 	import { athleteLabel, deriveMonitorStatus, type DisplaySeite } from '$lib/api/display';
 	import { decodeShot } from '$lib/api/binocular';
 	import { uncertainIndexes } from '$lib/shots';
+	import { fitFontPx, nameScales, tileSizePx } from '$lib/tileSize';
 	import { _ } from 'svelte-i18n';
 	import { onMount } from 'svelte';
 
@@ -127,12 +128,78 @@
 	let arrowsHeight = $state(0);
 	// Platz für den Ring unsicherer Pfeile (Ring + Abstand = 6 px je Seite, zwei Nachbarn = 12 px).
 	const ARROW_GAP_PX = 14;
-	const arrowSizePx = $derived.by(() => {
-		const n = boxWerte.length + leereSlots;
-		if (n === 0 || arrowsWidth <= 0 || arrowsHeight <= 0) return 0;
-		const breitePerPfeil = (arrowsWidth - ARROW_GAP_PX * (n - 1)) / n;
-		return Math.max(0, Math.min(arrowsHeight, breitePerPfeil));
-	});
+	// Zwischen den Sätzen wird immer mit der größtmöglichen Satzzahl gerechnet, damit die Kacheln
+	// bei 3, 4 und 5 gleich groß sind (Issue #62).
+	const MAX_SAETZE = 5;
+	const arrowSizePx = $derived(
+		tileSizePx({
+			width: arrowsWidth,
+			height: arrowsHeight,
+			tiles: boxWerte.length + leereSlots,
+			minSlots: status === 'ZWISCHEN_SAETZEN' ? MAX_SAETZE : 0,
+			gap: ARROW_GAP_PX
+		})
+	);
+
+	// Größere Zahlen in den beiden Boxen rechts (Issue #63): Die Box behält ihre Maße — sie
+	// werden von einem unsichtbaren Platzhalter in der bisherigen CSS-Schriftgröße bestimmt. Die
+	// sichtbare Zahl liegt darüber und bekommt die größte Schrift, die in die gemessene Box passt.
+	function zahlFuellen(box: HTMLElement) {
+		const platzhalter = box.querySelector<HTMLElement>('.monitor-box-platzhalter')!;
+		const anpassen = () => {
+			const px = fitFontPx({
+				width: box.clientWidth,
+				height: box.clientHeight,
+				textEm: platzhalter.offsetWidth / parseFloat(getComputedStyle(platzhalter).fontSize)
+			});
+			if (px > 0) box.style.setProperty('--zahl', `${px}px`);
+		};
+		anpassen();
+		const ro = new ResizeObserver(anpassen);
+		ro.observe(box);
+		ro.observe(platzhalter);
+		return { destroy: () => ro.disconnect() };
+	}
+
+	// Schützennamen nie abschneiden (Issue #61): Passt eine Zeile nicht in die Kachel, wird nur
+	// ihre Schrift verkleinert. Gemessen wird immer in voller Größe (Faktoren zurückgesetzt); die
+	// Kachelgröße hängt nicht vom Text ab, es kann also keine Resize-Schleife entstehen.
+	/** Schriftgröße des Vornamens im Verhältnis zum Nachnamen, passend zum CSS unten. */
+	const VORNAME_ANTEIL = 0.6;
+
+	function namePassen(chip: HTMLElement, name: string) {
+		const anpassen = () => {
+			chip.style.removeProperty('--vor');
+			chip.style.removeProperty('--nach');
+			const stil = getComputedStyle(chip);
+			const zeile = (klasse: string) => {
+				const el = chip.querySelector<HTMLElement>(klasse);
+				return el ? { width: el.offsetWidth, height: el.offsetHeight } : null;
+			};
+			const scales = nameScales({
+				width: chip.clientWidth - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight),
+				height: chip.clientHeight - parseFloat(stil.paddingTop) - parseFloat(stil.paddingBottom),
+				firstRatio: VORNAME_ANTEIL,
+				first: zeile('.monitor-vorname'),
+				last: zeile('.monitor-nachname')!
+			});
+			chip.style.setProperty('--vor', String(scales.first));
+			chip.style.setProperty('--nach', String(scales.last));
+		};
+		let aktuell = name;
+		anpassen();
+		const ro = new ResizeObserver(anpassen);
+		ro.observe(chip);
+		return {
+			// Polling liefert meist denselben Namen — nur bei einer Änderung neu messen.
+			update(neu: string) {
+				if (neu === aktuell) return;
+				aktuell = neu;
+				anpassen();
+			},
+			destroy: () => ro.disconnect()
+		};
+	}
 
 	// ── Animationen (Issue #27) ─────────────────────────────────────────────────
 	// Bewusste Erweiterung ggü. dem Referenzprojekt (dort keine Animationen, siehe
@@ -210,8 +277,14 @@
 			{#each [0, 1, 2] as i (i)}
 				{@const athlete = seite.athletes?.[i]}
 				{@const name = athlete ? athleteLabel(athlete) : ''}
-				{#if name}
-					<div class="monitor-schuetze-chip">{name}</div>
+				{#if athlete && name}
+					{@const vorname = athlete.firstNames?.trim()}
+					<div class="monitor-schuetze-chip" title={name} use:namePassen={name}>
+						{#if vorname}
+							<span class="monitor-vorname">{vorname}</span>
+						{/if}
+						<span class="monitor-nachname">{athlete.surname.trim()}</span>
+					</div>
 				{:else}
 					<div class="monitor-schuetze-chip monitor-schuetze-platzhalter"></div>
 				{/if}
@@ -228,7 +301,7 @@
 						class="monitor-arrow {wert.colorClass} {wert.unsicher ? 'monitor-arrow-unsicher' : ''}"
 						style:width="{arrowSizePx}px"
 						style:height="{arrowSizePx}px"
-						style:font-size="{arrowSizePx * 0.5}px"
+						style:font-size="{arrowSizePx * 0.7}px"
 						use:einrasten={i}
 					>
 						{wert.label}
@@ -245,15 +318,22 @@
 			<div class="monitor-boxes">
 				{#if status === 'SATZ_LAEUFT'}
 					{#key seite.currentSetScore}
-						<div class="monitor-box monitor-box-neutral" use:pulsieren>
-							{seite.currentSetScore ?? 0}
+						<div class="monitor-box monitor-box-neutral" use:zahlFuellen use:pulsieren>
+							<!-- Immer zweistellig bemessen, damit die Box nicht mit der Summe springt. -->
+							<span class="monitor-box-platzhalter" aria-hidden="true">00</span>
+							<span class="monitor-box-zahl">{seite.currentSetScore ?? 0}</span>
 						</div>
 					{/key}
 				{/if}
 				{#if seite.setPoints !== null}
 					{#key seite.setPoints}
-						<div class="monitor-box monitor-box-punkte {satzpunkteBoxClass}" use:pulsieren>
-							{seite.setPoints}
+						<div
+							class="monitor-box monitor-box-punkte {satzpunkteBoxClass}"
+							use:zahlFuellen
+							use:pulsieren
+						>
+							<span class="monitor-box-platzhalter" aria-hidden="true">0</span>
+							<span class="monitor-box-zahl">{seite.setPoints}</span>
 						</div>
 					{/key}
 				{/if}
@@ -319,7 +399,8 @@
 	.monitor-schuetzen-grid {
 		flex: 1;
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		/* minmax(0, …): lange Namen dürfen die Spalten nicht verbreitern. */
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: clamp(0.75rem, 1.5vw, 1.5rem);
 		align-content: stretch;
 	}
@@ -328,15 +409,33 @@
 		background: var(--monitor-chip-bg);
 		border-radius: 0.75rem;
 		display: flex;
+		flex-direction: column;
 		align-items: center;
 		justify-content: center;
+		min-width: 0;
+		min-height: 0;
 		padding: 0.5rem 1rem;
 		font-size: clamp(2rem, 8vh, 6.5rem);
 		font-weight: 700;
 		text-align: center;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		/* Kein overflow:hidden — sonst würden in engen Kacheln Unterlängen (g, y) angeschnitten. */
 		white-space: nowrap;
+	}
+
+	/* `--vor`/`--nach` setzt `namePassen`, wenn eine Zeile nicht passt. */
+	.monitor-vorname,
+	.monitor-nachname {
+		flex-shrink: 0;
+		line-height: 1.1;
+	}
+
+	.monitor-vorname {
+		font-size: calc(0.6em * var(--vor, 1)); /* 0.6 = VORNAME_ANTEIL */
+		font-weight: 500;
+	}
+
+	.monitor-nachname {
+		font-size: calc(1em * var(--nach, 1));
 	}
 
 	.monitor-schuetze-platzhalter {
@@ -395,6 +494,24 @@
 		font-size: clamp(3.5rem, 27vh, 15rem);
 		padding: 0 1rem;
 		line-height: 1;
+		position: relative;
+	}
+
+	.monitor-box-platzhalter {
+		visibility: hidden;
+	}
+
+	.monitor-box-zahl {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		overflow: hidden;
+		font-size: var(--zahl, 1em);
+		/* Ziffern sitzen in der Zeile unterhalb der Mitte — ohne Ausgleich stoßen sie unten an. */
+		padding-bottom: 0.06em;
+		box-sizing: border-box;
 	}
 
 	.monitor-box-neutral {
@@ -453,8 +570,9 @@
 		font-size: calc(var(--b) * 0.22);
 		border-radius: calc(var(--b) * 0.05);
 	}
+	/* Zweiter Wert in `min()`: Spaltenbreite des Übersichts-Displays, siehe `DisplayOverview`. */
 	.compact .monitor-team-name {
-		font-size: calc(var(--b) * 0.3);
+		font-size: min(calc(var(--b) * 0.3), 4.4cqw);
 		line-height: 1.1;
 	}
 	.compact .monitor-schuetzen-grid {
@@ -466,9 +584,9 @@
 		border-radius: calc(var(--b) * 0.08);
 	}
 	.compact .monitor-box {
-		min-width: calc(var(--b) * 1.1);
-		font-size: calc(var(--b) * 0.55);
-		padding: 0 calc(var(--b) * 0.1);
+		min-width: min(calc(var(--b) * 1.1), 14cqw);
+		font-size: min(calc(var(--b) * 0.55), 10cqw);
+		padding: 0 min(calc(var(--b) * 0.1), 1cqw);
 		border-radius: calc(var(--b) * 0.07);
 	}
 	.compact .monitor-boxes {

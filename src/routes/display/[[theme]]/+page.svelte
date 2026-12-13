@@ -16,6 +16,7 @@
 	import { connectivity } from '$lib/stores/connectivity.svelte';
 	import { deriveMatchView } from '$lib/matchView';
 	import DisplayOverview from '$lib/components/DisplayOverview.svelte';
+	import { DEFAULT_OVERVIEW_LAYOUT, type OverviewLayout } from '$lib/overviewLayout';
 	import type { ThemeHint } from './+page';
 
 	let { data } = $props<{ data: { theme: ThemeHint } }>();
@@ -33,6 +34,7 @@
 	let scheibeB = $state<DisplaySeite | null>(null);
 	let leagueTable = $state<LeagueTablePosition[]>([]);
 	let overviewMatches = $state<MatchDisplayData[]>([]);
+	let overviewLayout = $state<OverviewLayout>(DEFAULT_OVERVIEW_LAYOUT);
 	let loadError = $state<string | null>(null);
 
 	// Backend-seitiges Theme (Spec-Sync 2026-09-04, `$lib/api/bildschirme.ts`) ersetzt das
@@ -145,6 +147,7 @@
 					view = 'CONTENT';
 				} else if (data.displayType === 'Overview') {
 					overviewMatches = data.matches;
+					overviewLayout = data.overviewLayout;
 					// Tabelle rechts, sofern das Backend sie für die Übersicht mitliefert.
 					leagueTable = data.leagueTablePositions ?? [];
 					view = 'OVERVIEW';
@@ -215,7 +218,7 @@
 	{:else if view === 'LEAGUE_TABLE'}
 		<DisplayLeagueTable eintraege={leagueTable} />
 	{:else if view === 'OVERVIEW'}
-		<DisplayOverview matches={overviewMatches} {leagueTable} />
+		<DisplayOverview matches={overviewMatches} {leagueTable} layout={overviewLayout} />
 	{:else if view === 'CONTENT' && scheibeA && scheibeB}
 		<div class="monitor-content">
 			<MonitorTeamBlock
