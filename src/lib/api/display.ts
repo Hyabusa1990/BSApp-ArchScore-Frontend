@@ -1,4 +1,5 @@
 import { normalizeCertainty, normalizeShotsOrNull } from '$lib/shots';
+import { DEFAULT_OVERVIEW_LAYOUT, type OverviewLayout } from '$lib/overviewLayout';
 import { apiClient } from './client';
 
 /**
@@ -148,6 +149,9 @@ export interface LeagueTablePosition {
 export interface DisplayDataResponse {
 	displayType: DisplayDataType;
 	displayTheme: DisplayTheme;
+	/** Aufteilung Tabelle/Matches, nur bei `displayType === 'Overview'` geliefert. Nach `getData`
+	 * immer gesetzt. */
+	overviewLayout?: OverviewLayout;
 	targets: DisplaySeite[];
 	/** Nur befüllt, wenn `displayType === 'LeagueTable'` — sonst leer/`null`. */
 	leagueTablePositions: LeagueTablePosition[] | null;
@@ -211,6 +215,7 @@ export const displayApi = {
 		const data = await apiClient.get<DisplayDataResponse>('/displays/data', accessToken);
 		return {
 			...data,
+			overviewLayout: data.overviewLayout ?? DEFAULT_OVERVIEW_LAYOUT,
 			targets: (data.targets ?? []).map(cleanSeite),
 			matches: (data.matches ?? []).map((m) => ({
 				...m,

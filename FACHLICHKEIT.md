@@ -75,6 +75,7 @@ Diese Achse ist unabhängig von den Wettkampf-Rollen (Schütze/Spotter/Zuschauer
 - Displays werden **paarweise pro Scheiben-Paar** verwaltet (z. B. „Scheibe 1+2", „Scheibe 3+4", …), jedes mit eigenem **Anmelde-PIN** (kurzer alphanumerischer Code) und Aktiv/Inaktiv-Schalter.
 - Ein wartendes Display (noch ungepaired, zeigt seinen Pairing-Code — siehe Referenzprojekt-Verhalten) wird vom Admin über diesen PIN einem Scheiben-Paar zugeordnet.
 - **Anzeigemodus umschaltbar pro Display**: „Ergebnisse" (Trefferanzeige, Standardmodus — das bisherige Binocular-Display-Verhalten) vs. „Tabelle" (zeigt stattdessen die aktuelle Ligatabelle, z. B. während der Pause).
+- **Anzeigemodus „Übersicht“** zeigt links alle Matches der Runde und rechts die Tabelle. Das Verhältnis Tabelle : Matches ist pro Display wählbar (2:1, 1:1, 1:2; Standard 2:1, Issue #60).
 - **Zusätzliche Bildschirme über die Standard-Scheibenpaare hinaus** lassen sich hinzufügen (Button „Bildschirm hinzufügen"), z. B. ein frei benannter Bildschirm („Beamer"), der dauerhaft im Tabellen-Modus läuft, unabhängig von einem festen Scheiben-Paar — für permanente Tabellenanzeige zusätzlich zu den Treffer-Displays.
 
 ## Tablet-Pairing (Spotter)

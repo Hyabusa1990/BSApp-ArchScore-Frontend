@@ -144,7 +144,9 @@
 	}
 
 	.tabelle tbody td {
-		padding: 0.25em 0.6rem;
+		/* Seitlicher Abstand schrumpft bei kleiner Schrift mit, sonst werden in schmalen Spalten
+		   Platz und Satzpunkte abgeschnitten (Übersicht 1:2, Issue #60). */
+		padding: 0.25em min(0.6rem, 0.4em);
 		vertical-align: middle;
 		overflow: hidden;
 		white-space: nowrap;
@@ -160,6 +162,12 @@
 	.col-trend {
 		width: 11%;
 		text-align: center;
+	}
+	/* Die Trend-Marke braucht in schmalen Spalten die ganze Zellbreite. */
+	.tabelle tbody td.col-trend {
+		padding-left: 0;
+		padding-right: 0;
+		text-overflow: clip;
 	}
 	.trend {
 		display: inline-block;

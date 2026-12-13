@@ -570,8 +570,9 @@
 		font-size: calc(var(--b) * 0.22);
 		border-radius: calc(var(--b) * 0.05);
 	}
+	/* Zweiter Wert in `min()`: Spaltenbreite des Übersichts-Displays, siehe `DisplayOverview`. */
 	.compact .monitor-team-name {
-		font-size: calc(var(--b) * 0.3);
+		font-size: min(calc(var(--b) * 0.3), 4.4cqw);
 		line-height: 1.1;
 	}
 	.compact .monitor-schuetzen-grid {
@@ -583,9 +584,9 @@
 		border-radius: calc(var(--b) * 0.08);
 	}
 	.compact .monitor-box {
-		min-width: calc(var(--b) * 1.1);
-		font-size: calc(var(--b) * 0.55);
-		padding: 0 calc(var(--b) * 0.1);
+		min-width: min(calc(var(--b) * 1.1), 14cqw);
+		font-size: min(calc(var(--b) * 0.55), 10cqw);
+		padding: 0 min(calc(var(--b) * 0.1), 1cqw);
 		border-radius: calc(var(--b) * 0.07);
 	}
 	.compact .monitor-boxes {

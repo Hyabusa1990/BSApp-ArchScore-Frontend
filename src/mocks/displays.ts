@@ -236,6 +236,7 @@ export function getDisplayData(accessToken: string): DisplayDataResponse | undef
 		return {
 			displayType: 'Overview',
 			displayTheme: device.displayTheme,
+			overviewLayout: device.overviewLayout,
 			targets: [],
 			leagueTablePositions: getLeagueTable(veranstaltungId),
 			matches: begegnungen.map((b, i) => ({

@@ -309,6 +309,7 @@
 		"display_theme_label": "Darstellung",
 		"theme_light": "Hell",
 		"theme_dark": "Dunkel",
+		"overview_layout_label": "Tabelle : Matches",
 		"match_no_label": "Begegnung / Scheibe",
 		"save_btn": "Speichern",
 		"unassign_btn": "Entfernen",

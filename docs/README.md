@@ -41,6 +41,12 @@ C#-Backend „Fawkes".
   `GetSpotterTargetInfo` und `TargetDisplayData`; `DisplayType.Overview` +
   `DisplayDataResponse.matches[]` (`MatchDisplayDataResponse`).
 
+- **Stand 2026-12-13:** Test-Instanz (dieselbe URL), per Prettier ins Repo-Format gebracht; entspricht
+  Backend-`main` `b77fc131`. Rein additiv ggü. 2026-12-02: `OverviewLayout`
+  (`TwoToOne`/`OneToOne`/`OneToTwo`, erster Wert = Tabelle) als `overviewLayout` in den
+  Geräte-Schemas und in `DisplayDataResponse`. Verhalten: Default `TwoToOne`; fehlt das Feld beim
+  Geräte-`PUT`, setzt das Backend auf `TwoToOne` zurück.
+
 Das frühere `ArchScore-SpecsAndDocu`-Submodule (separates Repo mit `openapi.yaml`) ist entfernt —
 diese Datei existiert im Backend-Repo nicht mehr, `Fawkes-OpenApi.json` ist die einzige verbleibende
 Spec-Quelle.

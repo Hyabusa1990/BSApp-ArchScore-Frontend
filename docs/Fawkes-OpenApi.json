@@ -1683,6 +1683,9 @@
 						"description": "Specifies the match number to display on the device. This property is only relevant when DisplayType is set to Match. If DisplayType is set to Match, this property must be provided and must be a positive integer.",
 						"format": "int32",
 						"nullable": true
+					},
+					"overviewLayout": {
+						"$ref": "#/components/schemas/Fawkes.Api.Controllers.OverviewLayout"
 					}
 				},
 				"additionalProperties": false
@@ -1713,6 +1716,9 @@
 						"format": "int32",
 						"nullable": true
 					},
+					"overviewLayout": {
+						"$ref": "#/components/schemas/Fawkes.Api.Controllers.OverviewLayout"
+					},
 					"id": {
 						"type": "integer",
 						"description": "The internal id assigned to the device. Used in all crud operations.",
@@ -1741,6 +1747,9 @@
 						"description": "Specifies the match number to display on the device. This property is only relevant when DisplayType is set to Match. If DisplayType is set to Match, this property must be provided and must be a positive integer.",
 						"format": "int32",
 						"nullable": true
+					},
+					"overviewLayout": {
+						"$ref": "#/components/schemas/Fawkes.Api.Controllers.OverviewLayout"
 					}
 				},
 				"additionalProperties": false
@@ -1782,6 +1791,9 @@
 					},
 					"displayTheme": {
 						"$ref": "#/components/schemas/Fawkes.Api.Controllers.DisplaysController.DisplayTheme"
+					},
+					"overviewLayout": {
+						"$ref": "#/components/schemas/Fawkes.Api.Controllers.OverviewLayout"
 					},
 					"targets": {
 						"type": "array",
@@ -2257,6 +2269,11 @@
 					}
 				},
 				"additionalProperties": false
+			},
+			"Fawkes.Api.Controllers.OverviewLayout": {
+				"enum": ["TwoToOne", "OneToOne", "OneToTwo"],
+				"type": "string",
+				"description": "How an Overview display splits the screen between the league table and the matches of the current round."
 			},
 			"Fawkes.Api.Controllers.SpotterController.GetSpotterTargetInfo": {
 				"required": ["currentSetNo", "shots", "targetNo", "teamName"],

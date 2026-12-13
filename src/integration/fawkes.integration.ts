@@ -170,7 +170,8 @@ describe('Fawkes-Integration', { skip: BASE ? false : 'FAWKES_URL nicht gesetzt'
 			await bildschirmeApi.update(token, fixtureId, deviceId, {
 				displayType: 'Match',
 				matchNo: 1,
-				displayTheme: 'Dark'
+				displayTheme: 'Dark',
+				overviewLayout: 'TwoToOne'
 			});
 			const data = await displayApi.getData(deviceToken);
 			assert.equal(data.displayType, 'Match');
@@ -190,7 +191,8 @@ describe('Fawkes-Integration', { skip: BASE ? false : 'FAWKES_URL nicht gesetzt'
 			await bildschirmeApi.update(token, fixtureId, deviceId, {
 				displayType: 'Overview',
 				matchNo: null,
-				displayTheme: 'Dark'
+				displayTheme: 'Dark',
+				overviewLayout: 'TwoToOne'
 			});
 			const data = await displayApi.getData(deviceToken);
 			assert.equal(data.displayType, 'Overview');
@@ -209,11 +211,27 @@ describe('Fawkes-Integration', { skip: BASE ? false : 'FAWKES_URL nicht gesetzt'
 			);
 		});
 
+		test('Overview: Verhältnis setzen und zurücklesen, Default TwoToOne', async () => {
+			const overview = { displayType: 'Overview', matchNo: null, displayTheme: 'Dark' } as const;
+			// Rohes PUT ohne das Feld: das Backend setzt auf seinen Default.
+			await apiClient.put(`/fixtures/${fixtureId}/devices/${deviceId}`, overview, token);
+			assert.equal((await displayApi.getData(deviceToken)).overviewLayout, 'TwoToOne');
+
+			await bildschirmeApi.update(token, fixtureId, deviceId, {
+				...overview,
+				overviewLayout: 'OneToTwo'
+			});
+			assert.equal((await displayApi.getData(deviceToken)).overviewLayout, 'OneToTwo');
+			const device = await bildschirmeApi.get(token, fixtureId, deviceId);
+			assert.equal(device.overviewLayout, 'OneToTwo');
+		});
+
 		test('Tabelle und Match funktionieren nach dem Umschalten weiter', async () => {
 			await bildschirmeApi.update(token, fixtureId, deviceId, {
 				displayType: 'LeagueTable',
 				matchNo: null,
-				displayTheme: 'Light'
+				displayTheme: 'Light',
+				overviewLayout: 'TwoToOne'
 			});
 			const table = await displayApi.getData(deviceToken);
 			assert.equal(table.displayType, 'Table');
