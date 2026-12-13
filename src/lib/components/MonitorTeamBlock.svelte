@@ -2,6 +2,7 @@
 	import { athleteLabel, deriveMonitorStatus, type DisplaySeite } from '$lib/api/display';
 	import { decodeShot } from '$lib/api/binocular';
 	import { uncertainIndexes } from '$lib/shots';
+	import { tileSizePx } from '$lib/tileSize';
 	import { _ } from 'svelte-i18n';
 	import { onMount } from 'svelte';
 
@@ -127,12 +128,18 @@
 	let arrowsHeight = $state(0);
 	// Platz für den Ring unsicherer Pfeile (Ring + Abstand = 6 px je Seite, zwei Nachbarn = 12 px).
 	const ARROW_GAP_PX = 14;
-	const arrowSizePx = $derived.by(() => {
-		const n = boxWerte.length + leereSlots;
-		if (n === 0 || arrowsWidth <= 0 || arrowsHeight <= 0) return 0;
-		const breitePerPfeil = (arrowsWidth - ARROW_GAP_PX * (n - 1)) / n;
-		return Math.max(0, Math.min(arrowsHeight, breitePerPfeil));
-	});
+	// Zwischen den Sätzen wird immer mit der größtmöglichen Satzzahl gerechnet, damit die Kacheln
+	// bei 3, 4 und 5 gleich groß sind (Issue #62).
+	const MAX_SAETZE = 5;
+	const arrowSizePx = $derived(
+		tileSizePx({
+			width: arrowsWidth,
+			height: arrowsHeight,
+			tiles: boxWerte.length + leereSlots,
+			minSlots: status === 'ZWISCHEN_SAETZEN' ? MAX_SAETZE : 0,
+			gap: ARROW_GAP_PX
+		})
+	);
 
 	// ── Animationen (Issue #27) ─────────────────────────────────────────────────
 	// Bewusste Erweiterung ggü. dem Referenzprojekt (dort keine Animationen, siehe
