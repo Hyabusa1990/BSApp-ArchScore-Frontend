@@ -2,7 +2,7 @@
 	import { athleteLabel, deriveMonitorStatus, type DisplaySeite } from '$lib/api/display';
 	import { decodeShot } from '$lib/api/binocular';
 	import { uncertainIndexes } from '$lib/shots';
-	import { fitFontPx, tileSizePx } from '$lib/tileSize';
+	import { fitFontPx, nameScales, tileSizePx } from '$lib/tileSize';
 	import { _ } from 'svelte-i18n';
 	import { onMount } from 'svelte';
 
@@ -161,6 +161,46 @@
 		return { destroy: () => ro.disconnect() };
 	}
 
+	// Schützennamen nie abschneiden (Issue #61): Passt eine Zeile nicht in die Kachel, wird nur
+	// ihre Schrift verkleinert. Gemessen wird immer in voller Größe (Faktoren zurückgesetzt); die
+	// Kachelgröße hängt nicht vom Text ab, es kann also keine Resize-Schleife entstehen.
+	/** Schriftgröße des Vornamens im Verhältnis zum Nachnamen, passend zum CSS unten. */
+	const VORNAME_ANTEIL = 0.6;
+
+	function namePassen(chip: HTMLElement, name: string) {
+		const anpassen = () => {
+			chip.style.removeProperty('--vor');
+			chip.style.removeProperty('--nach');
+			const stil = getComputedStyle(chip);
+			const zeile = (klasse: string) => {
+				const el = chip.querySelector<HTMLElement>(klasse);
+				return el ? { width: el.offsetWidth, height: el.offsetHeight } : null;
+			};
+			const scales = nameScales({
+				width: chip.clientWidth - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight),
+				height: chip.clientHeight - parseFloat(stil.paddingTop) - parseFloat(stil.paddingBottom),
+				firstRatio: VORNAME_ANTEIL,
+				first: zeile('.monitor-vorname'),
+				last: zeile('.monitor-nachname')!
+			});
+			chip.style.setProperty('--vor', String(scales.first));
+			chip.style.setProperty('--nach', String(scales.last));
+		};
+		let aktuell = name;
+		anpassen();
+		const ro = new ResizeObserver(anpassen);
+		ro.observe(chip);
+		return {
+			// Polling liefert meist denselben Namen — nur bei einer Änderung neu messen.
+			update(neu: string) {
+				if (neu === aktuell) return;
+				aktuell = neu;
+				anpassen();
+			},
+			destroy: () => ro.disconnect()
+		};
+	}
+
 	// ── Animationen (Issue #27) ─────────────────────────────────────────────────
 	// Bewusste Erweiterung ggü. dem Referenzprojekt (dort keine Animationen, siehe
 	// FACHLICHKEIT.md „Display-Workflow"): neue Pfeile rasten ein, Ringsumme/Satzpunkte
@@ -237,8 +277,14 @@
 			{#each [0, 1, 2] as i (i)}
 				{@const athlete = seite.athletes?.[i]}
 				{@const name = athlete ? athleteLabel(athlete) : ''}
-				{#if name}
-					<div class="monitor-schuetze-chip">{name}</div>
+				{#if athlete && name}
+					{@const vorname = athlete.firstNames?.trim()}
+					<div class="monitor-schuetze-chip" title={name} use:namePassen={name}>
+						{#if vorname}
+							<span class="monitor-vorname">{vorname}</span>
+						{/if}
+						<span class="monitor-nachname">{athlete.surname.trim()}</span>
+					</div>
 				{:else}
 					<div class="monitor-schuetze-chip monitor-schuetze-platzhalter"></div>
 				{/if}
@@ -353,7 +399,8 @@
 	.monitor-schuetzen-grid {
 		flex: 1;
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		/* minmax(0, …): lange Namen dürfen die Spalten nicht verbreitern. */
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: clamp(0.75rem, 1.5vw, 1.5rem);
 		align-content: stretch;
 	}
@@ -362,15 +409,33 @@
 		background: var(--monitor-chip-bg);
 		border-radius: 0.75rem;
 		display: flex;
+		flex-direction: column;
 		align-items: center;
 		justify-content: center;
+		min-width: 0;
+		min-height: 0;
 		padding: 0.5rem 1rem;
 		font-size: clamp(2rem, 8vh, 6.5rem);
 		font-weight: 700;
 		text-align: center;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		/* Kein overflow:hidden — sonst würden in engen Kacheln Unterlängen (g, y) angeschnitten. */
 		white-space: nowrap;
+	}
+
+	/* `--vor`/`--nach` setzt `namePassen`, wenn eine Zeile nicht passt. */
+	.monitor-vorname,
+	.monitor-nachname {
+		flex-shrink: 0;
+		line-height: 1.1;
+	}
+
+	.monitor-vorname {
+		font-size: calc(0.6em * var(--vor, 1)); /* 0.6 = VORNAME_ANTEIL */
+		font-weight: 500;
+	}
+
+	.monitor-nachname {
+		font-size: calc(1em * var(--nach, 1));
 	}
 
 	.monitor-schuetze-platzhalter {

@@ -105,7 +105,8 @@ function mockAthletes(scheibennummer: number): AthleteData[] {
 	if (scheibennummer % 3 === 1) {
 		return [
 			{ no: 1, surname: 'Müller', firstNames: 'Anna' },
-			{ no: 2, surname: 'Schmidt', firstNames: 'Jan' },
+			// Sehr lang, damit die Verkleinerung in der Anzeige sichtbar ist (Issue #61).
+			{ no: 2, surname: 'Schwarzenberger-Hohenstein', firstNames: 'Maximilian Alexander' },
 			{ no: 3, surname: 'Weber', firstNames: 'Lena' }
 		];
 	}

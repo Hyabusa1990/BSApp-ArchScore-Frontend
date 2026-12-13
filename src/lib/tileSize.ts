@@ -43,3 +43,30 @@ export function fitFontPx({
 	if (width <= 0 || height <= 0 || textEm <= 0) return 0;
 	return Math.min(height * TEXT_HOEHE, (width * TEXT_BREITE) / textEm);
 }
+
+/**
+ * Verkleinerung der zwei Zeilen eines Schützennamens (Issue #61), Faktor je Zeile zur vollen
+ * Größe. `first`/`last` sind die in voller Größe gemessenen Zeilen, `firstRatio` die
+ * Schriftgröße des Vornamens im Verhältnis zum Nachnamen. Zu breite Zeilen schrumpfen einzeln
+ * (der Vorname wird dabei nie größer als der Nachname), eine zu niedrige Kachel verkleinert beide.
+ */
+export function nameScales({
+	width,
+	height,
+	firstRatio,
+	first,
+	last
+}: {
+	width: number;
+	height: number;
+	firstRatio: number;
+	first: { width: number; height: number } | null;
+	last: { width: number; height: number };
+}): { first: number; last: number } {
+	const passend = (natural: number) => (natural > width ? width / natural : 1);
+	const lastScale = passend(last.width);
+	const firstScale = first ? Math.min(passend(first.width), lastScale / firstRatio) : 1;
+	const total = last.height * lastScale + (first ? first.height * firstScale : 0);
+	const hoehe = total > height ? height / total : 1;
+	return { first: firstScale * hoehe, last: lastScale * hoehe };
+}
